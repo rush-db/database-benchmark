@@ -32,8 +32,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main(names: list[str]) -> None:
-    from fastembed import TextEmbedding
-
     root = os.environ.get("RBENCH_DATA", os.path.join(HERE, "cache"))
     model = None  # loaded (and downloaded) only when something is to be embedded
     for name in names or ["beir-scidocs"]:
@@ -45,7 +43,10 @@ def main(names: list[str]) -> None:
         corpus = [json.loads(l) for l in open(os.path.join(d, "corpus.jsonl"), encoding="utf-8")]
         queries = [json.loads(l) for l in open(os.path.join(d, "queries.jsonl"), encoding="utf-8")]
         print(f"{name}: {len(corpus)} documents, {len(queries)} queries")
-        model = model or TextEmbedding(MODEL, threads=int(os.environ.get("EMBED_THREADS", "4")))
+        if model is None:
+            from fastembed import TextEmbedding  # only to embed; checking pinned files needs none
+
+            model = TextEmbedding(MODEL, threads=int(os.environ.get("EMBED_THREADS", "4")))
         docs = [f"{c.get('title', '')}\n{c.get('text', '')}".strip() for c in corpus]
         emb = np.asarray(list(model.passage_embed(docs, batch_size=64)), dtype=np.float32)
         qemb = np.asarray(list(model.query_embed([q["text"] for q in queries])), dtype=np.float32)

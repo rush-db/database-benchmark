@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rbench"
+version = "0.1.0"
+description = "Reproducible comparison suite for databases used by AI applications: vector, text and hybrid search, filtering, schema operations, write path, aggregations and traversals."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "Apache-2.0"
+dependencies = [
+    "numpy>=2.1",
+    "duckdb>=1.2",
+    "httpx>=0.28",
+]
+
+[project.optional-dependencies]
+# Each adapter imports its client lazily, so you only install what you run.
+# Exact versions are pinned in uv.lock and recorded in every run's env.json.
+postgres = ["psycopg[binary]>=3.2", "pgvector>=0.4"]  # pgvector-python: binary vectors (CHARTER §12)
+neo4j = ["neo4j>=5.28"]
+falkordb = ["falkordb>=1.1", "falkordb-bulk-loader>=1.2"]
+qdrant = ["qdrant-client>=1.15"]
+weaviate = ["weaviate-client>=4.16"]
+milvus = ["pymilvus>=2.6"]
+chroma = ["chromadb-client>=1.0"]
+mongo = ["pymongo>=4.13"]
+elasticsearch = ["elasticsearch>=9,<10"]  # client major = server major
+clickhouse = ["clickhouse-connect>=0.8"]
+redis = ["redis>=5"]  # Redis and Valkey (FT.* commands)
+lancedb = ["lancedb==0.42.1"]  # the database itself, in-process (embedded, CHARTER §2)
+surrealdb = ["cbor2>=6"]  # CBOR, the encoding SurrealDB's SDKs use on /rpc (CHARTER §12)
+rushdb = ["rushdb==3.4.2"]  # official SDK, direct mode (keep-alive protocol transport)
+ladybug = ["ladybug==0.23.1", "pyarrow>=17"]  # the database itself, in-process (embedded, CHARTER §2); Arrow for COPY FROM
+# Full- and dev-scale dataset readers (parquet, HDF5) and the pinned embedding model for BEIR.
+datasets = ["pyarrow>=18", "h5py>=3.12", "fastembed>=0.7"]
+all = [
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.4",
+    "cbor2>=6",
+    "neo4j>=5.28",
+    "falkordb>=1.1",
+    "falkordb-bulk-loader>=1.2",
+    "qdrant-client>=1.15",
+    "weaviate-client>=4.16",
+    "pymilvus>=2.6",
+    "chromadb-client>=1.0",
+    "pymongo>=4.13",
+    "elasticsearch>=9,<10",
+    "clickhouse-connect>=0.8",
+    "redis>=5",
+    "lancedb==0.42.1",
+    "rushdb==3.4.2",
+    "ladybug==0.23.1",
+    "pyarrow>=17",
+]
+dev = ["pytest>=8.3"]
+
+[project.scripts]
+rbench = "rbench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rbench*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["smoke: needs Docker; starts real database containers"]
+addopts = "-m 'not smoke'"

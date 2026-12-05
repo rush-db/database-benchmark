@@ -1,0 +1,27 @@
+# Qdrant 1.20, single node, server configuration as shipped (search and
+# optimizer threads auto-select from the container's CPU set). Collection-level
+# tuning (bulk-load indexing_threshold, HNSW build parameters, payload indexes
+# before upload) is applied by the adapter, as the Qdrant docs describe; every
+# change is listed in TUNING.md.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
+    environment:
+      # Telemetry off so the benchmark host makes no outbound calls.
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - data:/qdrant/storage
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:16333:6333"
+      - "127.0.0.1:16334:6334"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      # The image has no curl/wget; bash's /dev/tcp is enough to probe /readyz.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

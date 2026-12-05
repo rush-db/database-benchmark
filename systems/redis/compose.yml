@@ -1,0 +1,36 @@
+# Redis Open Source 8 (Query Engine and JSON built in), single instance, data
+# held in memory. Persistence is set explicitly: AOF with appendfsync everysec
+# (class B: up to 1 s of acknowledged writes can be lost); RDB snapshots off so
+# a fork never runs during a timed series. Every change from the defaults is
+# listed in TUNING.md.
+services:
+  redis:
+    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
+    command:
+      - redis-server
+      - --requirepass
+      - rbench-password
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - ""
+      # Query Engine worker threads: floor(0.8 x DB_CPUS), the vendor's sizing
+      # (20% of the CPUs left to Redis itself); 6 at the suite's 8 CPUs (TUNING.md).
+      - --search-workers
+      - "${REDIS_SEARCH_WORKERS:-6}"
+    volumes:
+      - data:/data
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:16380:6379"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a rbench-password --no-auth-warning ping | grep -q PONG"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

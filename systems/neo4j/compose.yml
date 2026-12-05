@@ -1,0 +1,30 @@
+# Neo4j Community 2026.10, single instance. Durability is the default
+# (transaction log flushed on every commit, class A). Heap and page cache come
+# from `neo4j-admin server memory-recommendation` for the container's memory
+# limit (12g + 12g at the suite's 32 GB budget); every change from the
+# defaults is listed in TUNING.md.
+services:
+  neo4j:
+    image: neo4j:2026.10.2-community@sha256:88458a76de0704f543bab66b7df1984b36ac3f24de3c2e2d74c8fa1972ebb8cf
+    entrypoint: ["/bin/bash", "/rbench/memory.sh"]
+    environment:
+      NEO4J_AUTH: neo4j/rbench-password
+      NEO4J_server_directories_import: /bench-data
+      NEO4J_HEAP: ${NEO4J_HEAP:-}
+      NEO4J_PAGECACHE: ${NEO4J_PAGECACHE:-}
+    volumes:
+      - data:/data
+      - ./memory.sh:/rbench/memory.sh:ro
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:17474:7474"
+      - "127.0.0.1:17687:7687"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 2s
+      retries: 120
+volumes:
+  data:

@@ -1,0 +1,41 @@
+# Weaviate 1.40, single node, vectors supplied by the client (no vectorizer
+# module). DEFAULT_QUANTIZATION is left unset (shipped default; the RQ series
+# sets it per collection). ASYNC_INDEXING is on (Weaviate: "useful for
+# importing large amounts of data"). Every change is listed in TUNING.md.
+services:
+  weaviate:
+    image: semitechnologies/weaviate:1.41.0@sha256:5a9445b1ff5c9ad33866cab623cf5b3301b23db828864d3922048174a5a0521d
+    command: ["--host", "0.0.0.0", "--port", "8080", "--scheme", "http"]
+    environment:
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+      DEFAULT_VECTORIZER_MODULE: none
+      ENABLE_MODULES: ""
+      CLUSTER_HOSTNAME: node1
+      DISABLE_TELEMETRY: "true"
+      # Resource planning: GOMEMLIMIT 10-20% below the container limit
+      # (28 GiB of the suite's 32 GB budget).
+      GOMEMLIMIT: ${WEAVIATE_GOMEMLIMIT:-28GiB}
+      # Default 10000. Pure filter reads in the filtering area return up to
+      # 50% of the collection in one request.
+      QUERY_MAXIMUM_RESULTS: ${WEAVIATE_QUERY_MAXIMUM_RESULTS:-1000000}
+      # Default false. On: vectors are indexed from a queue after the import is
+      # acknowledged ("useful for importing large amounts of data"), and the
+      # dynamic index requires it. WEAVIATE_ASYNC_INDEXING=false for a check run.
+      ASYNC_INDEXING: ${WEAVIATE_ASYNC_INDEXING:-true}
+      # Vendor default 90. Smoke runs on a nearly full dev disk set WEAVIATE_DISK_READONLY_PCT=100.
+      DISK_USE_READONLY_PERCENTAGE: ${WEAVIATE_DISK_READONLY_PCT:-90}
+    volumes:
+      - data:/var/lib/weaviate
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18051:50051"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/v1/.well-known/ready || exit 1"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

@@ -1,0 +1,111 @@
+# Milvus 3.0 standalone, from the official milvus-standalone-docker-compose.yaml
+# of release v3.0.6: etcd (metadata), MinIO (object storage) and the standalone
+# process (which embeds the Woodpecker WAL). Host ports for MinIO are dropped
+# and the rest bound to 127.0.0.1. The memory budget is split per service
+# (MILVUS_MEM / MILVUS_ETCD_MEM / MILVUS_MINIO_MEM, default 28g + 2g + 2g =
+# the suite's 32 GB); all services share DB_CPUSET. See TUNING.md.
+x-milvus-image: &milvus-image milvusdb/milvus:v3.0.7@sha256:bbfb5fbf0883e7479579af448328f1da3e5f5c61faf80e3387ce307fa86cee5c
+
+services:
+  milvus-volume-init:
+    image: *milvus-image
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        uid="$$(id -u milvus)"
+        gid="$$(id -g milvus)"
+        marker="/var/lib/milvus/.milvus-volume-owner-$${uid}-$${gid}"
+        if [ ! -e "$${marker}" ]; then
+          chown -R "$${uid}:$${gid}" /var/lib/milvus
+          touch "$${marker}"
+          chown "$${uid}:$${gid}" "$${marker}"
+        fi
+    volumes:
+      - milvus:/var/lib/milvus
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.25@sha256:52f17f7e56e4f7239f0320dbfcbcc24721163d7d78ae710b466af3254ccf6366
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      # Named volume for published runs. Smoke runs on a dev disk whose fsync
+      # stalls for seconds may point MILVUS_ETCD_VOLUME at a tmpfs directory:
+      # etcd stalls past the 15 s session TTL make Milvus exit.
+      - ${MILVUS_ETCD_VOLUME:-etcd}:/etcd
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${MILVUS_ETCD_MEM:-2g}
+    memswap_limit: ${MILVUS_ETCD_MEM:-2g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
+
+  minio:
+    image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z@sha256:1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes:
+      - minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${MILVUS_MINIO_MEM:-2g}
+    memswap_limit: ${MILVUS_MINIO_MEM:-2g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
+
+  standalone:
+    image: *milvus-image
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      MINIO_REGION: us-east-1
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      # Milvus 3.0's new index versions are opt-in (shipped: 8 and -1). The
+      # opt-in series sets MILVUS_TARGET_VEC_INDEX_VERSION=10 and
+      # MILVUS_TARGET_SCALAR_INDEX_VERSION=4 for `rbench up` and `rbench run`.
+      DATACOORD_TARGETVECINDEXVERSION: ${MILVUS_TARGET_VEC_INDEX_VERSION:-8}
+      DATACOORD_TARGETSCALARINDEXVERSION: ${MILVUS_TARGET_SCALAR_INDEX_VERSION:--1}
+    volumes:
+      - milvus:/var/lib/milvus
+      - ./user.yaml:/milvus/configs/user.yaml:ro
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:19530:19530"
+      - "127.0.0.1:19091:9091"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${MILVUS_MEM:-28g}
+    memswap_limit: ${MILVUS_MEM:-28g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 5s
+      start_period: 90s
+      timeout: 20s
+      retries: 60
+    depends_on:
+      milvus-volume-init:
+        condition: service_completed_successfully
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+volumes:
+  milvus:
+  etcd:
+  minio:

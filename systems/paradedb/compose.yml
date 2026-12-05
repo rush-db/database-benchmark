@@ -1,0 +1,45 @@
+# PostgreSQL 18 + ParadeDB pg_search 0.27.0 (with pgvector), single node.
+# Durability is the PostgreSQL default (class A). The settings below are
+# ParadeDB's own Docker auto-tuning formulas evaluated for the suite's
+# 32 GB / 8-core container and pinned, so they do not depend on what the
+# container detects; every one is listed in TUNING.md.
+services:
+  paradedb:
+    image: paradedb/paradedb:0.27.1-pg18@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
+    environment:
+      POSTGRES_PASSWORD: rbench
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-8GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-24GB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-2GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-81MB}
+      - -c
+      - max_parallel_workers=40
+      - -c
+      - max_worker_processes=48
+      - -c
+      - max_parallel_workers_per_gather=4
+      - -c
+      - max_parallel_maintenance_workers=4
+      - -c
+      - max_wal_size=16GB
+    shm_size: 2g
+    volumes:
+      - data:/var/lib/postgresql
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:15433:5432"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

@@ -1,0 +1,34 @@
+# Relate 1.5.0: `relate serve`, the vendor's one server process (Bolt on 7687,
+# HTTP Query API v2 on 7474), on a native directory store on a named volume.
+# The binary is the vendor's signed release asset (sha256 pinned in
+# system.toml, checked before every start), run unmodified in the public
+# distroless glibc base image; the vendor's own image is pushed to a private
+# registry only. Durability is the default (`full`: the WAL is fsync'd before
+# a commit is acknowledged). Settings changed from the defaults are in
+# TUNING.md. The image has no shell, so readiness is probed from the host.
+services:
+  relate:
+    image: gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44
+    entrypoint: ["/usr/local/bin/relate"]
+    # --query-timeout-secs 0: no server-side statement timeout, as before 1.4
+    # (the vendor's documented setting for statements that need longer; the
+    # harness applies its own request timeout and settle limit).
+    command: ["serve", "--database", "/data/graph", "--host", "0.0.0.0", "--bolt", "7687", "--http", "7474", "--query-timeout-secs", "0"]
+    environment:
+      RELATE_AUTH: neo4j:rbench-password
+      # Usage metrics are on by default in the CLI binary; off so the
+      # benchmark host makes no outbound calls, as for every system.
+      DO_NOT_TRACK: "1"
+      RELATE_TELEMETRY: "0"
+      HOME: /data
+    volumes:
+      - ../../.bin/relate-1.5.0/relate-linux-amd64:/usr/local/bin/relate:ro
+      - data:/data
+    ports:
+      - "127.0.0.1:17689:7687"
+      - "127.0.0.1:17476:7474"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+volumes:
+  data:

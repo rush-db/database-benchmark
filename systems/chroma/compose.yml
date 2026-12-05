@@ -1,0 +1,21 @@
+# Chroma 1.5.9, single node (the Rust server), run with the image's own
+# /config.yaml (persist_path /data). Self-hosted Chroma takes part only in
+# vector search and metadata filtering (CHARTER §11). No setting is changed
+# from the shipped defaults; collection settings are in TUNING.md.
+services:
+  chroma:
+    image: chromadb/chroma:1.5.9@sha256:1e0b73a187a28757c572acba508c46f48c9e8b0acaf5c20e6d95cdedce1acdf6
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:18000:8000"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      # The image has bash but no curl/wget.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 && printf \"GET /api/v2/heartbeat HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

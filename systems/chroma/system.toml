@@ -1,0 +1,22 @@
+name = "chroma"
+title = "Chroma (single node)"
+adapter = "rbench.adapters.chroma:ChromaAdapter"
+images = ["chromadb/chroma:1.5.9"]
+licence = "Apache-2.0"
+durability = "A"
+# Classification from the vendor's own description (https://trychroma.com/):
+# open-source search infrastructure for AI: vector, full-text, regex and metadata search.
+categories = ["vector", "search"]
+primary_category = "vector"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+# Chroma's ranking (Search API) is Chroma Cloud only: CHARTER §11.
+areas = ["vector", "filtering"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 18000
+
+[ready]
+http = "http://127.0.0.1:18000/api/v2/heartbeat"

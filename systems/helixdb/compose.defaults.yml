@@ -1,0 +1,4 @@
+# compose.yml already runs the image defaults (only the storage location is
+# set), so the defaults series is the same configuration.
+services:
+  helixdb: {}

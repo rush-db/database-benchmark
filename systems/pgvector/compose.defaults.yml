@@ -1,0 +1,4 @@
+# Shipped defaults: the image's own command, no -c settings.
+services:
+  pgvector:
+    command: !override ["postgres"]

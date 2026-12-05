@@ -1,0 +1,24 @@
+name = "falkordb"
+title = "FalkorDB"
+adapter = "rbench.adapters.falkordb:FalkorDBAdapter"
+images = ["falkordb/falkordb:6.2.1"]
+licence = "SSPLv1"
+published = "2026-11-24"  # the pinned release's publication date (METHOD: version selection)
+durability = "B"
+# Classification from the vendor's own description (https://github.com/FalkorDB/FalkorDB):
+# an ultra-fast, multi-tenant graph database (homepage: the graph database for AI builders, GraphRAG).
+categories = ["graph"]
+primary_category = "graph"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 16379
+password = "rbench-password"
+graph = "rbench"
+
+[ready]
+tcp = 16379

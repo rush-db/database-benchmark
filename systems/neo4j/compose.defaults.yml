@@ -1,0 +1,9 @@
+# Shipped defaults: the image's own entrypoint, so heap and page cache are the
+# Docker image defaults (page cache 512M, JVM default heap). The import
+# directory stays pointed at the mounted data so LOAD CSV can read it.
+services:
+  neo4j:
+    entrypoint: !reset []
+    environment: !override
+      NEO4J_AUTH: neo4j/rbench-password
+      NEO4J_server_directories_import: /bench-data

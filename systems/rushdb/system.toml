@@ -1,0 +1,27 @@
+name = "rushdb"
+title = "RushDB"
+adapter = "rbench.adapters.rushdb:RushDBAdapter"
+images = ["rushdb/rushdb:3.0.16"]
+binary_reports = "3.0.16"
+published = "2026-11-29"
+licence = "Apache-2.0"
+durability = "A"
+# Classification from the vendor's own description (https://github.com/rush-db/rushdb):
+# "The database for AI: graph, vector and analytics on the same records", JSON records linked into a graph, queried with
+# JSON, SQL, Cypher, Gremlin or Mongo-style documents, plus vector, full-text and hybrid search.
+# Relational: it serves SQL over the same records on the PostgreSQL wire protocol (`--languages sql`).
+# Workload: operational records plus analytics on them, so htap, by the rule applied to every system (checked 2026-12-02).
+categories = ["multimodel", "graph", "document", "vector", "search", "relational"]
+primary_category = "multimodel"
+workload = ["htap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+url = "http://127.0.0.1:13000"
+token = "rbench-token-0123456789abcdef0123456789abcdef"
+
+[ready]
+http = "http://127.0.0.1:13000/ready"
+

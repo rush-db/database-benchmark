@@ -1,0 +1,23 @@
+name = "valkey"
+title = "Valkey"
+adapter = "rbench.adapters.valkey:ValkeyAdapter"
+images = ["valkey/valkey-bundle:9.2.0"]
+licence = "BSD-3-Clause (valkey, valkey-search, valkey-json)"
+published = "2026-11-19"  # the pinned release's publication date (METHOD: version selection)
+durability = "B"
+# Classification from the vendor's own description (https://valkey.io/):
+# a high-performance key/value datastore; valkey-bundle adds valkey-search (vector and full-text) and valkey-json.
+categories = ["key-value", "vector", "search", "document"]
+primary_category = "key-value"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 16381
+password = "rbench-password"
+
+[ready]
+tcp = 16381

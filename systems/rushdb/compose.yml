@@ -1,0 +1,31 @@
+# RushDB 3.x, single node. Durability is the default `local` (fsync before
+# acknowledging, class A). Memory settings follow capacity-planning.md for the
+# suite's 32 GB container budget; every change from the defaults is listed in
+# TUNING.md.
+services:
+  rushdb:
+    image: rushdb/rushdb:3.0.16@sha256:cbd29608e033f8d43f6a1e122580095a6ec6a13051c4f606e46423ffb08ed91c
+    environment:
+      RUSHDB_TOKEN: rbench-token-0123456789abcdef0123456789abcdef
+      RUSHDB_THREADS: ${DB_CPUS:-8}
+      RUSHDB_STORAGE_CACHE: ${RUSHDB_STORAGE_CACHE:-8589934592}
+      RUSHDB_VECTOR_CACHE_BYTES: ${RUSHDB_VECTOR_CACHE_BYTES:-8589934592}
+      RUSHDB_MANAGED_LIMIT: ${RUSHDB_MANAGED_LIMIT:-25769803776}
+      # Vendor default 10%. Smoke runs on a nearly full dev disk set RUSHDB_DISK_SPACE_THRESHOLD_PERCENT=1.
+      RUSHDB_DISK_SPACE_THRESHOLD_PERCENT: ${RUSHDB_DISK_SPACE_THRESHOLD_PERCENT:-10}
+      # Graph precision of new ANN segments; i8 is the vendor default. The F16 series sets f16 (TUNING.md).
+      RUSHDB_VECTOR_GRAPH_SCALAR: ${RUSHDB_VECTOR_GRAPH_SCALAR:-i8}
+    volumes:
+      - data:/data
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:13000:3000"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "rushdb", "health"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

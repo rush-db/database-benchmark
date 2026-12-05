@@ -1,0 +1,40 @@
+# PostgreSQL 18 + pgvector 0.8.7, single node. Durability is the default
+# (fsync = on, synchronous_commit = on: class A). Memory and parallelism are
+# sized for the suite's 32 GB / 8-core container; every change from the
+# shipped defaults is listed, with its source, in TUNING.md.
+services:
+  pgvector:
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+    environment:
+      POSTGRES_PASSWORD: rbench
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-8GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-24GB}
+      - -c
+      - maintenance_work_mem=${PG_VECTOR_MAINTENANCE_WORK_MEM:-8GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-80MB}
+      - -c
+      - max_parallel_maintenance_workers=7
+      - -c
+      - max_parallel_workers_per_gather=4
+      - -c
+      - max_wal_size=16GB
+    shm_size: ${PG_VECTOR_SHM_SIZE:-9g}  # parallel HNSW builds keep the graph in dynamic shared memory, up to maintenance_work_mem
+    volumes:
+      - data:/var/lib/postgresql
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:15432:5432"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

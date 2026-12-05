@@ -1,0 +1,14 @@
+# Shipped defaults: drop GOMEMLIMIT and QUERY_MAXIMUM_RESULTS, and ASYNC_INDEXING
+# back to false. The rest of compose.yml is the minimum a self-provided-vectors
+# node needs (data path, anonymous access, no modules).
+services:
+  weaviate:
+    environment: !override
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+      DEFAULT_VECTORIZER_MODULE: none
+      ENABLE_MODULES: ""
+      CLUSTER_HOSTNAME: node1
+      DISABLE_TELEMETRY: "true"
+      ASYNC_INDEXING: ${WEAVIATE_ASYNC_INDEXING:-false}
+      DISK_USE_READONLY_PERCENTAGE: ${WEAVIATE_DISK_READONLY_PCT:-90}

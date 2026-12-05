@@ -1,0 +1,9 @@
+# Shipped defaults: the image's own FALKORDB_ARGS (MAX_QUEUED_QUERIES 25,
+# TIMEOUT 1000, RESULTSET_SIZE 10000, unchanged in 6.2.1) and Valkey persistence defaults (RDB
+# snapshots, AOF off). Only the password and the import folder are kept; the
+# browser stays on as shipped.
+services:
+  falkordb:
+    environment: !override
+      VALKEY_ARGS: --requirepass rbench-password
+      FALKORDB_ARGS: MAX_QUEUED_QUERIES 25 TIMEOUT 1000 RESULTSET_SIZE 10000 IMPORT_FOLDER /bench-data/

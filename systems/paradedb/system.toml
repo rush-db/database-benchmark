@@ -1,0 +1,28 @@
+name = "paradedb"
+title = "PostgreSQL 18 + ParadeDB pg_search"
+adapter = "rbench.adapters.paradedb:ParadeDBAdapter"
+images = ["paradedb/paradedb:0.27.1-pg18"]
+licence = "AGPL-3.0"
+published = "2026-11-24"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://github.com/paradedb/paradedb):
+# "One Postgres for your application data, full-text search, vector retrieval, and aggregations"; the README names
+# Apache DataFusion for its "OLAP processing". Workload: both, so htap (checked 2026-12-02).
+categories = ["search", "relational", "vector"]
+primary_category = "search"
+workload = ["htap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+# The BM25 column for PostgreSQL, and ParadeDB's filter-aware vector search
+# (0.27.0). Other areas are served by systems/pgvector.
+areas = ["vector", "filtering", "text", "hybrid"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 15433
+user = "postgres"
+password = "rbench"
+dbname = "postgres"
+
+[ready]
+tcp = 15433

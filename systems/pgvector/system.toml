@@ -1,0 +1,24 @@
+name = "pgvector"
+title = "PostgreSQL 18 + pgvector"
+adapter = "rbench.adapters.pgvector:PgvectorAdapter"
+images = ["pgvector/pgvector:0.8.7-pg18-trixie"]
+licence = "PostgreSQL"
+durability = "A"
+# Classification from the vendor's own description (https://github.com/pgvector/pgvector):
+# open-source vector similarity search for Postgres.
+categories = ["relational", "vector"]
+primary_category = "relational"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 15432
+user = "postgres"
+password = "rbench"
+dbname = "postgres"
+
+[ready]
+tcp = 15432

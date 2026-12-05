@@ -1,0 +1,29 @@
+name = "surrealdb"
+title = "SurrealDB"
+adapter = "rbench.adapters.surrealdb:SurrealDBAdapter"
+images = ["surrealdb/surrealdb:v4.0.1"]
+licence = "BSL-1.1 (Change Date 2030-11-03, then Apache-2.0)"
+durability = "A"
+# Classification from the vendor's own description (https://surrealdb.com/docs/surrealdb/introduction):
+# a multi-model database: documents, graphs, vectors, full-text search, time-series and relational data in one engine, ACID transactions.
+categories = ["multimodel", "document", "graph", "vector", "search", "relational"]
+primary_category = "multimodel"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+# A new, empty stack before every repetition: after REMOVE DATABASE, reloading
+# 100K x 1536 vectors took 1,818 s against 299 s on a fresh store (3.3 on
+# RocksDB, dev run 2026-11-02, vector rep 2 vs rep 1). Kept on 4.x. See TUNING.md.
+fresh_stack_per_rep = true
+notes = "SurrealKV storage, sync mode every (default). Queries over HTTP RPC with JSON variables; multi-row INSERT batches over POST /import."
+
+[endpoint]
+url = "http://127.0.0.1:18001"
+user = "root"
+password = "rbench-root-password"
+namespace = "rbench"
+database = "rbench"
+
+[ready]
+http = "http://127.0.0.1:18001/ready"

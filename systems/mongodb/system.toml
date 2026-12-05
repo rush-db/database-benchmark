@@ -1,0 +1,28 @@
+name = "mongodb"
+title = "MongoDB Community + Search"
+adapter = "rbench.adapters.mongodb:MongoDBAdapter"
+images = ["mongo:8.3.17", "mongodb/mongodb-community-search:1.79.1"]
+licence = "SSPL-1.0 (mongod), SSPL-1.0 (mongot)"
+published = "2026-11-18"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://www.mongodb.com/docs/manual/introduction/):
+# a document database; MongoDB Search and Vector Search run full-text and vector queries on the same data.
+categories = ["document", "search", "vector"]
+primary_category = "document"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 2
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+# mongod-init (replica set + mongot user) exits once done.
+allow_exited = true
+notes = "Single-node replica set; mongot 1.79.1 (MongoDB Search, GA since 1.70.1). Memory split MONGOD_MEM + MONGOT_MEM (16g + 16g); see TUNING.md."
+
+[endpoint]
+url = "mongodb://127.0.0.1:27018/?directConnection=true"
+database = "rbench"
+compose_project = "rbench-mongodb"
+mongod_service = "mongod"
+
+[ready]
+http = "http://127.0.0.1:27029/health"
+contains = "SERVING"

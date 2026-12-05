@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this suite or its results, please cite the method version the results were measured under."
+title: "rbench: a reproducible comparison suite for databases used by AI applications"
+type: software
+authors:
+  - name: "The RushDB team"
+license: Apache-2.0
+version: "method-v1.0"
+repository-code: "https://github.com/rush-db/database-benchmark"
+keywords:
+  - benchmark
+  - vector search
+  - full-text search
+  - hybrid search
+  - graph database
+  - database

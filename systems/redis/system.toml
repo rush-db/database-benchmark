@@ -1,0 +1,23 @@
+name = "redis"
+title = "Redis"
+adapter = "rbench.adapters.redisdb:RedisAdapter"
+images = ["redis:8.12.0"]
+licence = "RSALv2 / SSPLv1 / AGPLv3 (tri-licence, user's choice)"
+published = "2026-11-22"  # the pinned release's publication date (METHOD: version selection)
+durability = "B"
+# Classification from the vendor's own description (https://redis.io/docs/latest/get-started/):
+# an in-memory data structure store used as a cache, vector database, document database (JSON) and search engine (Redis Query Engine).
+categories = ["key-value", "vector", "search", "document"]
+primary_category = "key-value"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 16380
+password = "rbench-password"
+
+[ready]
+tcp = 16380

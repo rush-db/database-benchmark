@@ -1,0 +1,36 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:  # the smoke matrix runs only when started by hand
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12 .venv && uv pip install -e ".[all,dev]"
+      - run: .venv/bin/python -m pytest -q
+
+  # Smoke every adapter on tiny data so a broken adapter can never publish
+  # numbers. One job per system keeps each runner's disk use small.
+  smoke:
+    if: github.event_name == 'workflow_dispatch'
+    needs: unit
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [rushdb, pgvector, paradedb, age, neo4j, memgraph, falkordb, qdrant, weaviate, milvus, chroma, mongodb, surrealdb, helixdb, serenedb, relate, elasticsearch, clickhouse, redis, valkey]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12 .venv && uv pip install -e ".[all,dev]"
+      - run: DB_MEM=6g DB_CPUSET=0-1 DB_CPUS=2 .venv/bin/rbench smoke ${{ matrix.system }} --out results/ci-smoke
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.system }}
+          path: results/ci-smoke

@@ -1,0 +1,4 @@
+# Overrides of configs/milvus.yaml (v3.0.5); every line is in TUNING.md.
+queryNode:
+  # DISKANN needs the query node to load disk indexes (shipped default: false).
+  enableDisk: true

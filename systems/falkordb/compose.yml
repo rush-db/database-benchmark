@@ -1,0 +1,32 @@
+# FalkorDB 6.2 (Rust engine, a Valkey module: the image's default server since
+# 6.2.0 is Valkey 9.2.0), single instance, graph held in memory.
+# Persistence follows FalkorDB's "balanced" production profile: RDB snapshots
+# plus AOF with appendfsync everysec (class B: up to 1 s of acknowledged
+# writes can be lost). Every change from the defaults is listed in TUNING.md.
+services:
+  falkordb:
+    image: falkordb/falkordb:6.2.1@sha256:56160275dcd432daf441e761873c0747016ae222d9be4218433f5d009bf02079
+    environment:
+      BROWSER: "0"
+      VALKEY_ARGS: >-
+        --requirepass rbench-password
+        --appendonly yes --appendfsync everysec
+        --save 900 1 300 10 60 1000
+      FALKORDB_ARGS: >-
+        THREAD_COUNT ${DB_CPUS:-8} OMP_THREAD_COUNT ${DB_CPUS:-8}
+        RESULTSET_SIZE -1
+        IMPORT_FOLDER /bench-data/
+    volumes:
+      - data:/var/lib/falkordb/data
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:16379:6379"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a rbench-password --no-auth-warning ping | grep -q PONG"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

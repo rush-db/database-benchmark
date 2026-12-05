@@ -1,0 +1,7 @@
+# Shipped defaults: drop the memory settings from compose.yml. The graph
+# precision stays passed through (vendor default i8) so the F16 series is F16.
+services:
+  rushdb:
+    environment: !override
+      RUSHDB_TOKEN: rbench-token-0123456789abcdef0123456789abcdef
+      RUSHDB_VECTOR_GRAPH_SCALAR: ${RUSHDB_VECTOR_GRAPH_SCALAR:-i8}

@@ -1,0 +1,8 @@
+.venv
+.venv-duckdb
+.bin
+.pytest_cache
+**/__pycache__
+*.egg-info
+datasets/cache
+results

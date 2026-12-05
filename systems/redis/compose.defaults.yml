@@ -1,0 +1,9 @@
+# Shipped defaults: persistence as the image ships it (no AOF, RDB snapshots
+# on the default schedule) and the search thread settings at their defaults. The password stays: it does not change query or
+# write behaviour. Write results of this series have no durability class.
+services:
+  redis:
+    command: !override
+      - redis-server
+      - --requirepass
+      - rbench-password

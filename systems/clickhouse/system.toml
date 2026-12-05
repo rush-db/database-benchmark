@@ -1,0 +1,25 @@
+name = "clickhouse"
+title = "ClickHouse"
+adapter = "rbench.adapters.clickhouse:ClickHouseAdapter"
+images = ["clickhouse/clickhouse-server:26.11.7.10"]
+licence = "Apache-2.0"
+published = "2026-12-01"  # the pinned release's publication date (METHOD: version selection)
+durability = "C"
+# Classification from the vendor's own description (https://clickhouse.com/docs/intro):
+# a column-oriented database management system for online analytical processing (OLAP).
+categories = ["analytical", "relational"]
+primary_category = "analytical"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 18123
+password = "rbench-password"
+database = "rbench"
+
+[ready]
+http = "http://127.0.0.1:18123/ping"
+contains = "Ok"

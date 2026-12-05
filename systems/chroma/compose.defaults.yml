@@ -1,0 +1,5 @@
+# Shipped defaults: compose.yml already runs Chroma's shipped server
+# configuration. The defaults series differs in the adapter
+# (RBENCH_PROFILE=defaults: default HNSW build parameters and ef_search).
+services:
+  chroma: {}

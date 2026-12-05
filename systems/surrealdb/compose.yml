@@ -1,0 +1,37 @@
+# SurrealDB 4.0, single node on SurrealKV (the only on-disk engine from 4.0,
+# and the recommended one), with the default sync mode `every` (a commit is
+# synced before it is acknowledged or visible: durability class A). Every
+# change from the defaults is listed in TUNING.md.
+services:
+  surrealdb:
+    image: surrealdb/surrealdb:v4.0.1@sha256:408eb8e5c9436670525e2bc2634b1e50ba74ce1b447eaf0094c35f73b67f9cb6
+    command: ["start", "--no-banner", "--user", "root", "--pass", "rbench-root-password", "surrealkv:///data/rbench.db"]
+    # A named volume is created root-owned; the docs run the image with the
+    # caller's uid on a bind mount instead. Running as root changes nothing else.
+    user: "0:0"
+    environment:
+      SURREAL_BIND: 0.0.0.0:8000
+      SURREAL_LOG: info
+      SURREAL_RUNTIME_WORKER_THREADS: ${DB_CPUS:-8}
+      SURREAL_HNSW_CACHE_SIZE: ${SURREAL_HNSW_CACHE_SIZE:-8589934592}
+      # SurrealKV block cache, sized so caches + query memory fit the container
+      # (the default, memory/2 - 1 GiB, plus the HNSW cache exceeds it). TUNING.md.
+      # Falls back to the profile's former RocksDB value until profiles rename it.
+      SURREAL_SURREALKV_BLOCK_CACHE_CAPACITY: ${SURREAL_SURREALKV_BLOCK_CACHE_CAPACITY:-${SURREAL_ROCKSDB_BLOCK_CACHE_SIZE:-8589934592}}
+      # Fixed HNSW construction seed, documented for benchmarks: the same graph
+      # layout in every repetition and re-run. TUNING.md.
+      SURREAL_HNSW_BUILD_SEED: ${SURREAL_HNSW_BUILD_SEED:-20261119}
+    volumes:
+      - data:/data
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:18001:8000"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "/surreal", "is-ready", "--endpoint", "http://localhost:8000"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

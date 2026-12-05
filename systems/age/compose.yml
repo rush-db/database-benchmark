@@ -1,0 +1,44 @@
+# PostgreSQL 18 + Apache AGE 1.8.0, single node. Durability is the PostgreSQL
+# default (class A). Memory is sized for the suite's 32 GB / 8-core container;
+# every change from the shipped defaults is listed in TUNING.md.
+services:
+  age:
+    image: apache/age:release_PG18_1.8.0@sha256:47a0b054c3663a3e64a25fc0c5a982f1b58348019274b326a691cdf77f78eb58
+    environment:
+      POSTGRES_PASSWORD: rbench
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=age
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-8GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-24GB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-2GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-80MB}
+      - -c
+      - max_parallel_maintenance_workers=4
+      - -c
+      - max_parallel_workers_per_gather=4
+      - -c
+      - max_wal_size=16GB
+    shm_size: 2g
+    volumes:
+      - data:/var/lib/postgresql
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+      # load_labels_from_file / load_edges_from_file read only under /tmp/age/
+      # (AGE_BASE_CSV_DIRECTORY in src/backend/utils/load/age_load.c).
+      - ${RBENCH_DATA:-../../datasets/cache}:/tmp/age:ro
+    ports:
+      - "127.0.0.1:15434:5432"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

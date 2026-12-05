@@ -1,0 +1,4 @@
+# Shipped defaults: the image's own command (AGE preloaded, nothing else set).
+services:
+  age:
+    command: !override ["postgres", "-c", "shared_preload_libraries=age"]

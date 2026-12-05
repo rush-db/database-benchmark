@@ -1,0 +1,27 @@
+# ClickHouse 26.10, single server, MergeTree tables. Server configuration as
+# shipped (memory limits size themselves from the container's cgroup limit);
+# only the default user's password is set, which also opens it to the
+# published loopback port. Every change from the defaults is listed in
+# TUNING.md.
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.11.7.10@sha256:307d2af270723594bc712088f1dc752c57701966d3d161e3ef64816db9b7ea3e
+    environment:
+      CLICKHOUSE_PASSWORD: rbench-password
+      CLICKHOUSE_DB: rbench
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}  # the image's documented docker run flag
+    volumes:
+      - data:/var/lib/clickhouse
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:18123:8123"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

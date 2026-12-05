@@ -1,0 +1,39 @@
+name = "relate"
+title = "Relate"
+adapter = "rbench.adapters.relate:RelateAdapter"
+# The vendor's own server process (`relate serve`, Bolt + HTTP Query API v2).
+# The vendor publishes its image only to a private registry, so the signed
+# release binary runs in a public base image pinned by digest (TUNING.md).
+images = ["gcr.io/distroless/cc-debian13:latest"]
+licence = "Apache-2.0"
+published = "2026-12-01"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://neo4j.com/blog/agentic-ai/meet-relate-by-neo4j-an-embedded-database-for-ai-agents/):
+# an open-source, in-memory embedded graph database for AI agents (openCypher, vector search and traversal in one statement); this suite runs its server mode over Bolt.
+categories = ["graph", "vector"]
+primary_category = "graph"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+notes = "Relate 1.5.0 (relatedb.ai, by Neo4j), released 2026-12-01. In-memory engine with a fsync'd WAL (durability-mode full, the default). The vector index is an exact scan (no ANN, ADR-0256): no HNSW series. Full-text analyzers do not stem stored tokens: no english series. Hybrid fusion (COMBINE) is a preview feature, so fusion is client-side."
+
+# The whole graph lives in RAM with no spill (TUNING.md, disclosed limits):
+# 999,000 x 1536 vectors do not fit the 32 GB container at full scale.
+[out_of_scope]
+full = ["vector", "filtering"]
+reason = "Relate keeps the whole graph in RAM with no spill; the full vector set (999,000 x 1536) does not fit the 32 GB container"
+
+[binary]
+url = "https://github.com/relatedb/relate/releases/download/v1.5.0/relate-linux-amd64"
+sha256 = "fc4eec69a6bd1d6ece7a08fb058171d932aeee0ab4c53b6b8be194263a59dd1c"
+path = ".bin/relate-1.5.0/relate-linux-amd64"
+
+[endpoint]
+uri = "bolt://127.0.0.1:17689"
+user = "neo4j"
+password = "rbench-password"
+version = "1.5.0"
+
+[ready]
+tcp = 17689

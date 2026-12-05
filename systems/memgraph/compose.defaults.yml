@@ -1,0 +1,12 @@
+# Shipped defaults: the image's own entrypoint and flags (memory limit from
+# the host's physical memory, Bolt workers = host CPUs, telemetry on). Schema
+# info tracking stays on because SHOW SCHEMA INFO, the introspection the
+# schema area uses, needs it.
+services:
+  memgraph:
+    entrypoint: !reset []
+    command: !override
+      - --schema-info-enabled=true
+    environment: !override
+      MEMGRAPH_USER: memgraph
+      MEMGRAPH_PASSWORD: rbench-password

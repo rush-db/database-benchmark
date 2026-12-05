@@ -1,0 +1,6 @@
+# Shipped defaults: the image's own command. ParadeDB's entrypoint then
+# appends its auto-tuning for whatever CPU and memory the container detects
+# (PDB_TUNE, on by default), which is the out-of-the-box behaviour.
+services:
+  paradedb:
+    command: !override ["postgres"]

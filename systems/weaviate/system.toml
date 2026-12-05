@@ -1,0 +1,23 @@
+name = "weaviate"
+title = "Weaviate"
+adapter = "rbench.adapters.weaviate:WeaviateAdapter"
+images = ["semitechnologies/weaviate:1.41.0"]
+licence = "BSD-3-Clause"
+published = "2026-11-23"  # the pinned release's publication date (METHOD: version selection)
+durability = "C"
+# Classification from the vendor's own description (https://docs.weaviate.io/weaviate):
+# an open-source vector database with hybrid (vector and keyword) search.
+categories = ["vector", "search"]
+primary_category = "vector"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+http_port = 18080
+grpc_port = 18051
+
+[ready]
+http = "http://127.0.0.1:18080/v1/.well-known/ready"

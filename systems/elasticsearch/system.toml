@@ -1,0 +1,23 @@
+name = "elasticsearch"
+title = "Elasticsearch"
+adapter = "rbench.adapters.elasticsearch:ElasticsearchAdapter"
+images = ["docker.elastic.co/elasticsearch/elasticsearch:9.5.7"]
+licence = "AGPLv3 / SSPLv1 / Elastic License 2.0 (tri-licence, user's choice); Basic licence features"
+published = "2026-11-23"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://www.elastic.co/docs/get-started, https://github.com/elastic/elasticsearch):
+# "Distributed, RESTful Search Engine"; Elastic "provides an open source search, analytics, and AI platform", with an "Elasticsearch Vector Database" project type.
+# Workload: search and analytics; no transactional processing is claimed (checked 2026-12-02).
+categories = ["search", "vector", "analytical"]
+primary_category = "search"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+url = "http://127.0.0.1:19200"
+
+[ready]
+http = "http://127.0.0.1:19200/_cluster/health?wait_for_status=yellow&timeout=1s"
+contains = "\"status\""

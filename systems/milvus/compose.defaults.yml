@@ -1,0 +1,7 @@
+# Shipped defaults: no user.yaml overrides (queryNode.enableDisk stays false,
+# so the DISKANN series cannot load and is recorded as not supported).
+services:
+  standalone:
+    volumes: !override
+      - milvus:/var/lib/milvus
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro

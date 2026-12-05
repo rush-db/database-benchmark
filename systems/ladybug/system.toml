@@ -1,0 +1,24 @@
+name = "ladybug"
+title = "LadybugDB"
+adapter = "rbench.adapters.ladybug:LadybugAdapter"
+# Embedded: the official Python package runs the database in the harness
+# process, no container and no network hop (CHARTER §2, TUNING.md).
+deployment = "embedded"
+package = "ladybug==0.23.1"
+images = []
+licence = "MIT"
+published = "2026-11-29"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://docs.ladybugdb.com/):
+# an embedded graph database (formerly Kuzu) optimized for complex analytical workloads on very large databases, with full-text and vector indices.
+categories = ["graph"]
+primary_category = "graph"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 0
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+path = ".embedded/ladybug"
+
+[ready]

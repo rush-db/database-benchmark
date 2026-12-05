@@ -1,0 +1,28 @@
+name = "helixdb"
+title = "HelixDB"
+adapter = "rbench.adapters.helixdb:HelixDBAdapter"
+images = ["ghcr.io/helixdb/helixdb:v0.0.19"]
+licence = "Apache-2.0"
+published = "2026-11-26"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://github.com/HelixDB/helix-db, repository description):
+# "an OLTP graph database with native vector and full-text search built in Rust on Object Storage" (checked 2026-12-02).
+categories = ["graph", "vector", "search"]
+primary_category = "graph"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+# Reset is node-by-node deletes (no drop of a collection), and reloading onto the
+# deleted store is ~4x slower (246 s -> 1007 s for 100K vectors, dev run
+# 2026-11-02). Every repetition starts on a fresh, empty stack instead.
+fresh_stack_per_rep = true
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+notes = "DB image v0.0.19 (the default of CLI v3.8.0, the latest release on 2026-12-02). No HelixQL compile step in HelixDB 3.x: queries are JSON operation trees at POST /v2/query plus Cypher at /v2/cypher. No exact vector mode, no search-breadth parameter, one text analyzer through the API, no built-in fusion, no schema introspection endpoint. Writes are durable by default from v0.0.15 (fsynced WAL before the acknowledgement)."
+
+[endpoint]
+url = "http://127.0.0.1:16969"
+version = "v0.0.19"
+
+[ready]
+http = "http://127.0.0.1:16969/readyz"
+contains = "\"ready\":true"

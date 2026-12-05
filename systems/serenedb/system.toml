@@ -1,0 +1,24 @@
+name = "serenedb"
+title = "SereneDB"
+adapter = "rbench.adapters.serenedb:SereneDBAdapter"
+images = ["serenedb/serenedb:26.11.2"]
+licence = "Apache-2.0"
+durability = "A"
+# Classification from the vendor's own description (https://github.com/serenedb/serenedb):
+# a real-time search and analytics database, PostgreSQL-compatible: full-text, vector and hybrid search and analytical aggregations over the same tables.
+categories = ["search", "vector", "analytical", "relational"]
+primary_category = "search"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 15435
+user = "postgres"
+password = "rbench"
+dbname = "postgres"
+
+[ready]
+tcp = 15435

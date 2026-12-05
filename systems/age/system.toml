@@ -1,0 +1,26 @@
+name = "age"
+title = "PostgreSQL 18 + Apache AGE"
+adapter = "rbench.adapters.age:AGEAdapter"
+images = ["apache/age:release_PG18_1.8.0"]
+licence = "Apache-2.0"
+durability = "A"
+# Classification from the vendor's own description (https://age.apache.org/, https://github.com/apache/age):
+# "Graph database optimized for fast analysis and real-time data processing. It is provided as an extension to PostgreSQL."
+# Workload: both, so htap (checked 2026-12-02).
+categories = ["graph", "relational"]
+primary_category = "graph"
+workload = ["htap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+# The Cypher column for PostgreSQL. Other areas are served by systems/pgvector.
+areas = ["traversals"]
+
+[endpoint]
+host = "127.0.0.1"
+port = 15434
+user = "postgres"
+password = "rbench"
+dbname = "postgres"
+
+[ready]
+tcp = 15434

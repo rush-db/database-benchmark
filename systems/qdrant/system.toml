@@ -1,0 +1,22 @@
+name = "qdrant"
+title = "Qdrant"
+adapter = "rbench.adapters.qdrant:QdrantAdapter"
+images = ["qdrant/qdrant:v1.20.3"]
+licence = "Apache-2.0"
+published = "2026-12-01"  # the pinned release's publication date (METHOD: version selection)
+durability = "C"
+# Classification from the vendor's own description (https://qdrant.tech/documentation/overview/):
+# a vector similarity search engine and vector database.
+categories = ["vector", "search"]
+primary_category = "vector"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+url = "http://127.0.0.1:16333"
+grpc_port = 16334
+
+[ready]
+http = "http://127.0.0.1:16333/readyz"

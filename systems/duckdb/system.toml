@@ -1,0 +1,28 @@
+name = "duckdb"
+title = "DuckDB"
+adapter = "rbench.adapters.duckdb:DuckDBAdapter"
+# Embedded: DuckDB runs in a worker process started from its own virtual
+# environment (.venv-duckdb), so the harness's oracle keeps its own duckdb.
+# No container and no network; a Unix-socket hop
+# between harness and worker, measured as the client floor (TUNING.md).
+deployment = "embedded"
+package = "duckdb==2.0.1"
+package_python = ".venv-duckdb/bin/python"
+images = []
+licence = "MIT"
+published = "2026-11-20"  # the pinned release's publication date (METHOD: version selection)
+durability = "A"
+# Classification from the vendor's own description (https://duckdb.org/):
+# a fast in-process analytical database (SQL).
+categories = ["analytical", "relational"]
+primary_category = "analytical"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 0
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+path = ".embedded/duckdb"
+python = ".venv-duckdb/bin/python"
+
+[ready]

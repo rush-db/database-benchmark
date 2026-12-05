@@ -1,0 +1,23 @@
+name = "milvus"
+title = "Milvus (standalone)"
+adapter = "rbench.adapters.milvus:MilvusAdapter"
+images = ["milvusdb/milvus:v3.0.7", "quay.io/coreos/etcd:v3.5.25", "milvusdb/minio:RELEASE.2024-12-18T13-15-44Z"]
+licence = "Apache-2.0"
+published = "2026-11-30"  # the pinned release's publication date (METHOD: version selection)
+durability = "B"
+# Classification from the vendor's own description (https://milvus.io/docs/overview.md):
+# an open-source vector database built for scalable similarity search.
+categories = ["vector"]
+primary_category = "vector"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 3
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+# milvus-volume-init is a one-shot container from the official compose file.
+allow_exited = true
+
+[endpoint]
+uri = "http://127.0.0.1:19530"
+
+[ready]
+http = "http://127.0.0.1:19091/healthz"

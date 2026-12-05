@@ -1,0 +1,10 @@
+.venv/
+.venv-duckdb/
+__pycache__/
+*.egg-info/
+results/dev-*/
+results/*-smoke/
+results/*-smoke*/
+datasets/cache/
+.embedded/
+.bin/

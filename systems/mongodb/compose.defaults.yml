@@ -1,0 +1,9 @@
+# Shipped defaults: mongod picks its own WiredTiger cache size and mongot its
+# own JVM heap (25% of memory). The topology (replica set, mongot wiring) is
+# unchanged, since search needs it.
+services:
+  mongod:
+    environment: !override
+      RBENCH_WT_CACHE: default
+  mongot:
+    entrypoint: !override ["/mongot-community/mongot", "--config", "/etc/rbench/mongot.yml"]

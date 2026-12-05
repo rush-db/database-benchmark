@@ -1,0 +1,65 @@
+# MongoDB Community 9.0 with MongoDB Search (mongot), single-node replica set,
+# laid out as the self-managed Docker guide describes
+# (https://www.mongodb.com/docs/search/self-managed/current/installation/docker/).
+# Three services: mongod, a one-shot init (replica set + mongot user) and
+# mongot. The suite's memory budget is split between mongod and mongot
+# (MONGOD_MEM + MONGOT_MEM = DB_MEM, 16g + 16g by default); each process sizes
+# its cache or heap from its own container limit. Every change from the
+# defaults is listed in TUNING.md.
+services:
+  mongod:
+    image: mongo:8.3.17@sha256:747773029b84309981a3624a1af64ffc8c4d792283cc0834f26fe01fc6d28b34
+    entrypoint: ["bash", "/etc/rbench/mongod-start.sh"]
+    environment:
+      RBENCH_WT_CACHE: auto
+    volumes:
+      - mongod-data:/data/db
+      - ./mongod.conf:/etc/rbench/mongod.conf:ro
+      - ./mongod-start.sh:/etc/rbench/mongod-start.sh:ro
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:27018:27017"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${MONGOD_MEM:-16g}
+    memswap_limit: ${MONGOD_MEM:-16g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 2s
+      retries: 90
+
+  mongod-init:
+    image: mongo:8.3.17@sha256:747773029b84309981a3624a1af64ffc8c4d792283cc0834f26fe01fc6d28b34
+    depends_on:
+      mongod:
+        condition: service_healthy
+    entrypoint: ["bash", "-c", "umask 077 && printf %s rbench-mongot-password > /secrets/passwordFile && chmod 400 /secrets/passwordFile && mongosh --quiet --host mongod:27017 /etc/rbench/mongod-init.js"]
+    volumes:
+      - secrets:/secrets
+      - ./mongod-init.js:/etc/rbench/mongod-init.js:ro
+    restart: "no"
+
+  mongot:
+    image: mongodb/mongodb-community-search:1.79.1@sha256:9d080024909b5741c374776b77004c85a37798990b1a8105ecd13e06fce103cc
+    depends_on:
+      mongod-init:
+        condition: service_completed_successfully
+    entrypoint: ["/mongot-community/mongot", "--config", "/etc/rbench/mongot.yml", "--jvm-flags", "-XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50"]
+    volumes:
+      - mongot-data:/data/mongot
+      # MONGOT_CONFIG=mongot.devdisk.yml only for smoke runs on a nearly full dev disk (TUNING.md)
+      - ./${MONGOT_CONFIG:-mongot.yml}:/etc/rbench/mongot.yml:ro
+      - secrets:/secrets:ro
+    ports:
+      - "127.0.0.1:27029:8080"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${MONGOT_MEM:-16g}
+    memswap_limit: ${MONGOT_MEM:-16g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/health | grep -q '\"SERVING\"'"]
+      interval: 2s
+      retries: 150
+
+volumes:
+  mongod-data:
+  mongot-data:
+  secrets:

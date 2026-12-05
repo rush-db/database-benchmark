@@ -1,0 +1,8 @@
+# Shipped defaults: drop the worker-thread, HNSW cache and block cache settings.
+# The HNSW build seed stays, so both series build the same graph layout.
+services:
+  surrealdb:
+    environment: !override
+      SURREAL_BIND: 0.0.0.0:8000
+      SURREAL_LOG: info
+      SURREAL_HNSW_BUILD_SEED: ${SURREAL_HNSW_BUILD_SEED:-20261119}

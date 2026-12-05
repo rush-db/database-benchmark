@@ -1,0 +1,23 @@
+# SereneDB 26.11.2, single node, PostgreSQL wire protocol on 7890. Runs with
+# the vendor's shipped configuration (/etc/serenedb/serened.conf): SereneDB
+# sizes its thread pool and memory limit from the container it runs in, and
+# no tuning guide recommends changing them for this workload (TUNING.md).
+services:
+  serenedb:
+    image: serenedb/serenedb:26.11.2@sha256:0318ee7f1eeb09ce6ef729c44e6ad0266a7fd283d765b8a3239372fcf26656f9
+    environment:
+      POSTGRES_PASSWORD: rbench
+    volumes:
+      - data:/var/lib/serenedb
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:15435:7890"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "7890", "-U", "postgres"]
+      interval: 2s
+      retries: 90
+volumes:
+  data:

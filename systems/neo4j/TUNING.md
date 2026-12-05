@@ -1,0 +1,58 @@
+# Neo4j Community 2026.10.2: tuning
+
+**Image:** `neo4j:2026.10.2-community` (digest in `digests.lock`) · **Licence:** GPL-3.0 (Community Edition) · **Durability class:** A
+
+**Client:** the official `neo4j` Python driver over Bolt, one session per adapter, auto-commit transactions. Queries run as Cypher 25, the server's default language in 2026.x (`db.query.default_language = CYPHER_25`); `SEARCH` queries also carry an explicit `CYPHER 25` prefix.
+
+**Client encoding (CHARTER §12):** ANN query vectors are sent as the driver's `Vector` type (packed float32 over Bolt 6; [driver API, Vector](https://neo4j.com/docs/api/python-driver/current/types/vector.html)), which the [SEARCH clause](https://neo4j.com/docs/cypher-manual/25/clauses/search/) accepts as the query vector. Stored embeddings stay `LIST<FLOAT>`: "Community Edition cannot store `VECTOR` values as properties" ([VECTOR type](https://neo4j.com/docs/cypher-manual/25/values-and-types/vector/)). Bolt sends float lists as binary 64-bit floats. Until 2026-11-19 query vectors were float lists.
+
+## Settings changed from the shipped defaults
+
+| Setting | Default (Docker image) | Benchmark value | Why | Source |
+|---|---|---|---|---|
+| `server.memory.heap.initial_size` / `max_size` | JVM default | `neo4j-admin server memory-recommendation` for the container limit: 12g at 32 GB (3g at 6 GB). `NEO4J_HEAP` overrides | Size the heap for the container, initial = max as the tool recommends | [Memory configuration](https://neo4j.com/docs/operations-manual/current/performance/memory-configuration/), [`neo4j-admin server memory-recommendation`](https://neo4j.com/docs/operations-manual/current/neo4j-admin-neo4j-tools/) |
+| `server.memory.pagecache.size` | 512M (Docker image default) | same tool: 12g at 32 GB (1g at 6 GB). `NEO4J_PAGECACHE` overrides | Page cache for the store files; what the tool leaves over is for the OS and Lucene (full-text and vector indexes live outside the page cache) | as above |
+| `server.jvm.additional` | none | `-XX:+ExitOnOutOfMemoryError` | Printed by the same tool as a recommendation | as above |
+| `server.directories.import` | `import` | `/bench-data` (the read-only mount of the suite's data) | `LOAD CSV FROM 'file:///…'` reads relative to the import directory | [File locations](https://neo4j.com/docs/operations-manual/current/configuration/file-locations/), [LOAD CSV](https://neo4j.com/docs/cypher-manual/current/clauses/load-csv/) |
+| `NEO4J_AUTH` | random / must be set | `neo4j/rbench-password` | Fixed benchmark credentials | [Docker configuration](https://neo4j.com/docs/operations-manual/current/docker/configuration/) |
+
+To check at the first full load: heap and page cache from `memory-recommendation` (12g + 12g at 32 GB) leave about 6-7 GB to the OS, and the vector index (Lucene) lives in OS memory outside the page cache; 999,000 × 1536 float32 is about 6 GB before the graph. If the full-scale vector series show cache thrash (disk reads during the warm sweep in the series' `disk_read_mb`, or latency well above the dev ratio), a smaller page cache per Neo4j's vector index memory guidance is the documented fix and is applied as a re-run on the same terms ([Vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/), [Memory configuration](https://neo4j.com/docs/operations-manual/current/performance/memory-configuration/)).
+
+`memory.sh` runs the vendor's sizing tool against the container's cgroup memory limit before handing over to the image's own entrypoint, so the same compose file is right for the 32 GB budget and for small smoke runs. `compose.defaults.yml` restores the image's entrypoint (no memory settings) for the "defaults" series and keeps only the credentials and the import directory.
+
+Durability is left at the default: the transaction log is flushed to disk before a commit is acknowledged (class A, [Transaction logging](https://neo4j.com/docs/operations-manual/current/database-internals/transaction-logs/)).
+
+## How each area is served
+
+| Area | Route | Label |
+|---|---|---|
+| Vector | Vectors stored as float32 arrays with `db.create.setNodeVectorProperty` inside the batched `UNWIND` (the Community `aligned` store format cannot store the VECTOR type). `CREATE VECTOR INDEX … OPTIONS {indexConfig: {vector.dimensions, vector.similarity_function, vector.hnsw.m, vector.hnsw.ef_construction, vector.quantization.type}}`, created after the load and awaited with `db.awaitIndexes`. Query: the `SEARCH … IN (VECTOR INDEX … FOR $q LIMIT n) SCORE AS score` clause, which replaces the deprecated `db.index.vector.queryNodes`. Exact series: `vector.similarity.cosine` over a `MATCH`, ordered | built-in |
+| Filtering | In-index filtering: the filter properties are declared in the vector index (`WITH [n.category, n.tenant, n.price, n.active]`) and the predicate goes inside `SEARCH … WHERE` (equality, `IN` since 2026.06, ranges, `AND`), so the search continues until it has `LIMIT` matching results. Range indexes (`CREATE INDEX … ON (n.field)`) for the indexed series and for pure filter reads | built-in |
+| Text | Full-text index (Lucene) on `title` and `body`, created after the load; analyzers `standard-no-stop-words` (the server default) and `english`; queried with `SEARCH … IN (FULLTEXT INDEX … FOR $q LIMIT k)`, terms OR-ed (the Lucene parser default), query syntax characters escaped | built-in |
+| Hybrid | Client-side: the harness fuses the full-text leg and the vector leg (both with scores, so RRF and DBSF). Community Edition has no built-in fusion, and the vendor docs say to rank vector and full-text results separately | client-side |
+| Schema | `CALL db.schema.nodeTypeProperties()`, one round trip, every type a property holds. APOC core ships in the image's `labs/` folder but is not enabled, so `apoc.meta.*` is not used | built-in |
+| Schema (series 2-6) | Enforcement: a property uniqueness constraint per unique field and on each entity's `id` (`CREATE CONSTRAINT … REQUIRE n.p IS UNIQUE`, backed by a range index); a violating write fails with `Neo.ClientError.Schema.ConstraintValidationFailed`, mapped to a rejection. Type and required: **not supported**, property type, existence and key constraints are Enterprise Edition only ([Create constraints](https://neo4j.com/docs/cypher-manual/current/schema/constraints/create-constraints/)). Relations: one relationship of the declared type from each source node to its target. Clean describe: `db.schema.nodeTypeProperties()`, `SHOW CONSTRAINTS`, `SHOW INDEXES` (range indexes not owned by a constraint) and `db.schema.visualization()` (relationship types with endpoint labels), four round trips; with no key constraint in Community the identifying property is reported as unique, not as a key. Changes: one `MATCH … CALL (n) { SET … } IN TRANSACTIONS OF 10000 ROWS` statement each (`toString`, copy and remove, the default), batched on the server ([CALL subqueries in transactions](https://neo4j.com/docs/cypher-manual/current/subqueries/subqueries-in-transactions/)); the new field cannot be required of later writes in Community. Index: `CREATE INDEX` (populated in the background), usable once `SHOW INDEXES` says `ONLINE` ([Create indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-performance-indexes/create-indexes/)) | unique, describe, index, type change, rename: built-in; add required field: emulated (filled, not required); type, required: not supported |
+| Write | Nested JSON as a graph: customer node `-[:HAS_ORDER]->` order nodes `-[:HAS_ITEM]->` item nodes, one `UNWIND $rows` with nested `FOREACH` per batch. Rows: `UNWIND $rows AS r CREATE (x:trips) SET x = r`. CSV: `LOAD CSV WITH HEADERS … CALL (r) { CREATE … } IN CONCURRENT TRANSACTIONS OF 10000 ROWS` with explicit `toInteger`/`toFloat`: the batches commit in parallel, the concurrency left to the server ("a default value based on the amount of available CPU cores"); the manual calls the concurrent form "particularly suitable for importing data without dependencies" ([CALL subqueries in transactions: concurrent transactions](https://neo4j.com/docs/cypher-manual/current/subqueries/subqueries-in-transactions/#concurrent-transactions)). It runs on Community; each batch is still its own class A commit. A probe (`probes/write-routes.py`, 500,000 rows, two passes) found the concurrent form clearly faster than sequential batches. TODO (greenfield smokes): re-measure and cite the values from that run's results directory. `neo4j-admin database import` (offline) is not run | built-in |
+| Aggregations | Cypher `count(*)`, `sum`, `avg`, `min`, `max`, `count(DISTINCT …)` with implicit grouping | built-in |
+| Traversals | `(s)-[:KNOWS*1..h]-(m) … RETURN DISTINCT`, filter on the end node; shortest path with the GQL `SHORTEST 1 (a)-[:KNOWS]-{1,6}(b)` pattern. Edges stored once, traversed in both directions. Range index on `node_id` before the load | built-in |
+
+Every label gets a range index on `doc_id` / `node_id` before its data is loaded ([Search-performance indexes](https://neo4j.com/docs/cypher-manual/current/indexes/performance-indexes/)). Sources for the routes: [SEARCH](https://neo4j.com/docs/cypher-manual/current/clauses/search/), [Full-text indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/full-text-indexes/), [CALL subqueries in transactions](https://neo4j.com/docs/cypher-manual/current/subqueries/subqueries-in-transactions/), [Shortest paths](https://neo4j.com/docs/cypher-manual/current/patterns/shortest-paths/), [Procedures](https://neo4j.com/docs/operations-manual/current/procedures/).
+
+## Vector series
+
+| Series | Build | Sweep |
+|---|---|---|
+| `exact` | none (brute force) | — |
+| `hnsw (no quantization)` | `m 16`, `ef_construction 100` (index defaults), `quantization.type 'none'` (quantization off) | candidates |
+| `hnsw (index defaults: binary quantization, expansion 3.0)` | index defaults: `m 16`, `ef_construction 100`, binary quantization with rescoring, default search expansion factor 3.0 | candidates |
+| `hnsw (scalar quantization, expansion 1.5)` | `m 16`, `ef_construction 100`, `quantization.type 'scalar'` (the default before 2026.08), its default expansion factor 1.5 | candidates |
+
+Quantized series (binary, scalar) are placed separately from the unquantized one ([Vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/)). The vector index lives in the OS file cache, outside heap and page cache; the [sizing formula](https://neo4j.com/docs/operations-manual/current/performance/vector-index-memory-configuration/) (4 B × dims × count for full-precision vectors, plus about 8 B × count × M for the graph) gives about 0.6 GB at dev scale and about 6.3 GB at full scale, against about 8 GB left by the 12g heap + 12g page cache at 32 GB.
+
+`SEARCH` has no per-query `ef`: it takes the index, the query vector, an optional filter and `LIMIT` ([SEARCH](https://neo4j.com/docs/cypher-manual/current/clauses/search/)). `vector.default_search_expansion_factor` is a per-index setting, so it cannot be swept without rebuilding. The sweep therefore varies the `LIMIT` handed to `SEARCH` (the number of candidates the HNSW search returns) over the suite's ef values, and the top 10 are kept. Sources: [Vector indexes](https://neo4j.com/docs/cypher-manual/current/indexes/search-indexes/vector-indexes/).
+
+## Disclosed limits
+
+- Community Edition has no property type constraints, so the schema-first write series loads the same way as the schemaless one.
+- Hybrid fusion is computed in the harness; its latency includes both round trips.
+- The full-text `SEARCH` form has no `WHERE`; text queries here are unfiltered.

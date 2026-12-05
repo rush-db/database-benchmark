@@ -1,0 +1,23 @@
+name = "neo4j"
+title = "Neo4j Community"
+adapter = "rbench.adapters.neo4j:Neo4jAdapter"
+images = ["neo4j:2026.10.2-community"]
+licence = "GPL-3.0"
+durability = "A"
+# Classification from the vendor's own description (https://neo4j.com/docs/getting-started/whats-neo4j/):
+# a native graph database (property graph, Cypher, ACID transactions), with vector indexes.
+categories = ["graph"]
+primary_category = "graph"
+workload = ["oltp"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 1
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+uri = "bolt://127.0.0.1:17687"
+user = "neo4j"
+password = "rbench-password"
+database = "neo4j"
+
+[ready]
+tcp = 17687

@@ -1,0 +1,24 @@
+name = "lancedb"
+title = "LanceDB"
+adapter = "rbench.adapters.lancedb:LanceDBAdapter"
+# Embedded: the official Python package runs the database in the harness
+# process, no container and no network hop (CHARTER §2, TUNING.md).
+deployment = "embedded"
+package = "lancedb==0.42.1"
+images = []
+licence = "Apache-2.0"
+published = "2026-11-30"  # the pinned release's publication date (METHOD: version selection)
+durability = "C"
+# Classification from the vendor's own description (https://github.com/lancedb/lancedb):
+# the multimodal AI lakehouse, on the Lance columnar format: search and retrieval, curation, feature engineering, training.
+categories = ["vector", "analytical"]
+primary_category = "vector"
+workload = ["olap"]
+vendor_reviewed = false  # CHARTER §9: set to true once the vendor has reviewed this configuration
+services = 0
+areas = ["vector", "filtering", "text", "hybrid", "schema", "write", "aggregations", "traversals"]
+
+[endpoint]
+path = ".embedded/lancedb"
+
+[ready]

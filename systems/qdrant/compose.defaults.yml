@@ -1,0 +1,8 @@
+# Shipped defaults. The server configuration in compose.yml is already the
+# shipped one; the defaults series differs in the adapter (RBENCH_PROFILE=defaults:
+# default HNSW build parameters, indexing left on during the load). Telemetry
+# stays off; it does not change query or write behaviour.
+services:
+  qdrant:
+    environment: !override
+      QDRANT__TELEMETRY_DISABLED: "true"

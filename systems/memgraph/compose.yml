@@ -1,0 +1,32 @@
+# Memgraph 3.14 (community image), single instance, in-memory storage
+# (IN_MEMORY_TRANSACTIONAL, the default) with the default durability: WAL on,
+# fsync every 100,000 transactions, snapshots every 300 s (class C). Every
+# change from the defaults is listed in TUNING.md.
+services:
+  memgraph:
+    image: memgraph/memgraph:3.14.0@sha256:a732421217951066e42f5749111bc3d0c7b51b12c756be04850d4dafa84cc05e
+    entrypoint: ["/bin/bash", "/rbench/start.sh"]
+    command:
+      - --schema-info-enabled=true
+      - --bolt-num-workers=${DB_CPUS:-8}
+      - --telemetry-enabled=false
+      - --also-log-to-stderr=true
+    environment:
+      MEMGRAPH_USER: memgraph
+      MEMGRAPH_PASSWORD: rbench-password
+      MEMGRAPH_MEMORY_LIMIT_MIB: ${MEMGRAPH_MEMORY_LIMIT_MIB:-}
+    volumes:
+      - data:/var/lib/memgraph
+      - ./start.sh:/rbench/start.sh:ro
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:17688:7687"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole --username memgraph --password rbench-password >/dev/null 2>&1"]
+      interval: 2s
+      retries: 120
+volumes:
+  data:

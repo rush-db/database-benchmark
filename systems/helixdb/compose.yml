@@ -1,0 +1,24 @@
+# HelixDB standalone server (the image `helix start` runs, CLI 3.8.0 default
+# tag v0.0.19) with native directory persistence (HELIX_DATA_DIR on a named
+# volume), as the local-server guide describes. The only setting changed from
+# the image defaults is telemetry (off); see TUNING.md. The image is distroless (no shell or
+# curl), so readiness is probed from the host on /readyz instead of a
+# container healthcheck.
+services:
+  helixdb:
+    image: ghcr.io/helixdb/helixdb:v0.0.19@sha256:ad133cac47d17b8cc8ce9c75f6b68e270fde11a8e65b11139fdcc9502e5b7bf4
+    environment:
+      HELIX_DATA_DIR: /var/lib/helix
+      # Telemetry on by default (basic) and counts every query from v0.0.16;
+      # off so the benchmark host makes no outbound calls, as for every system.
+      HELIX_TELEMETRY_LEVEL: "off"
+    volumes:
+      - data:/var/lib/helix
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:16969:8080"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+volumes:
+  data:

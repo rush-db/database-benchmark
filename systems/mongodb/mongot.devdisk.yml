@@ -1,0 +1,37 @@
+# Dev-host variant of mongot.yml (development workstation runs only): the
+# disk-monitor thresholds are raised so mongot keeps replicating on a nearly
+# full development disk. Select it with MONGOT_CONFIG=mongot.devdisk.yml.
+# mongot configuration, after
+# https://www.mongodb.com/docs/search/self-managed/current/installation/docker/
+syncSource:
+  replicaSet:
+    hostAndPort: "mongod:27017"
+    scramAuth:
+      username: "mongotUser"
+      passwordFile: "/secrets/passwordFile"
+      authSource: "admin"
+      tls:
+        enabled: false
+  replicationReader:
+    readPreference: "secondaryPreferred"
+storage:
+  dataPath: "/data/mongot"
+server:
+  grpc:
+    address: "0.0.0.0:27028"
+    tls:
+      mode: "disabled"
+metrics:
+  enabled: true
+  address: "0.0.0.0:9946"
+healthCheck:
+  address: "0.0.0.0:8080"
+logging:
+  verbosity: INFO
+advancedConfigs:
+  diskMonitor:
+    pauseReplicationThreshold: 0.995
+    resumeReplicationThreshold: 0.99
+    crashThreshold: 0.999
+    pauseInitialSyncThreshold: 0.99
+    resumeInitialSyncThreshold: 0.985

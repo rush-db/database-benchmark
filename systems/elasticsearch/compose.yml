@@ -1,0 +1,29 @@
+# Elasticsearch 9.5, single node, Basic licence (the free default), security
+# off: the port is bound to the loopback only. The JVM heap is sized
+# automatically from the container's memory limit, as the docs recommend.
+# Every change from the defaults is listed in TUNING.md.
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7@sha256:8aa3b18f6a26880f4c2fa1ffb37a48213e201b0b6a1a47412c66b1f5d533de91
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      # Disk watermarks: the shared dev host's disk is above the 85% low
+      # watermark, where new indices stop being allocated. The dev profile turns
+      # the disk-based allocation check off (no effect on speed); full-scale
+      # runs on a dedicated host keep the default (TUNING.md).
+      cluster.routing.allocation.disk.threshold_enabled: ${ES_DISK_THRESHOLD_ENABLED:-true}
+    volumes:
+      - data:/usr/share/elasticsearch/data
+      - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
+    ports:
+      - "127.0.0.1:19200:9200"
+    cpuset: ${DB_CPUSET:-0-7}
+    mem_limit: ${DB_MEM:-32g}
+    memswap_limit: ${DB_MEM:-32g}  # no swap: the memory budget is RAM only
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=1s' >/dev/null"]
+      interval: 2s
+      retries: 150
+volumes:
+  data:

@@ -210,3 +210,34 @@ def test_a_failed_queue_is_not_reported_as_done(tmp_path):
     (vm["stub"] / "queue").write_text("fail\n")
     _boot(vm)
     assert "failed: queue exit 3" in (vm["stub"] / "bucket" / "r" / "neo4j.finished").read_text()
+
+
+def test_the_run_budget_stops_a_running_vm_and_a_booting_one(tmp_path):
+    vm = _vm(tmp_path)
+    (vm["stub"] / "queue").write_text("hang\n")
+    p = subprocess.Popen(["bash", str(ROOT / "scripts" / "gcp-vm-startup.sh")], env=vm["env"], start_new_session=True)
+    try:
+        end = time.monotonic() + 60
+        while not ((vm["stub"] / "calls").exists() and "queue hang" in _calls(vm)) and time.monotonic() < end:
+            time.sleep(0.1)
+        (vm["stub"] / "md" / "rbench-budget-stop").write_text("1")  # gcp-watch.sh: the run's budget is spent
+        p.wait(timeout=60)
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    bucket = vm["stub"] / "bucket" / "r"
+    assert "stopped: run budget" in (bucket / "neo4j.finished").read_text()
+    rows = [json.loads(l) for l in open(bucket / "r-neo4j" / "neo4j.jsonl")]
+    assert {r["area"] for r in rows if r["kind"] == "not_run"} >= {"vector", "traversals"}
+    assert _calls(vm).rstrip().endswith("shutdown")
+
+    # A preempted VM started past the budget records and powers off without running anything.
+    late = _vm(tmp_path / "late")
+    (late["stub"] / "queue").write_text("hang\nok\n")
+    _boot(late, wait_for="queue hang")
+    (late["stub"] / "md" / "rbench-budget-stop").write_text("1")
+    _boot(late)
+    assert _calls(late).count("queue ") == 1 and not (late["stub"] / "bucket" / "r" / "neo4j.preemptions").exists()
+    assert "stopped: run budget" in (late["stub"] / "bucket" / "r" / "neo4j.finished").read_text()

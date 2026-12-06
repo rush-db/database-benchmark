@@ -5,7 +5,9 @@
 # cap or failed. Reads its settings from instance metadata:
 #   rbench-system, rbench-repo, rbench-commit, rbench-bucket, rbench-run,
 #   rbench-cap-main-s, rbench-cap-total-s, rbench-webhook (optional),
-#   rbench-dataset-mirror (optional: a base URL for datasets/fetch.sh)
+#   rbench-dataset-mirror (optional: a base URL for datasets/fetch.sh),
+#   rbench-budget-stop (set to 1 by gcp-watch.sh when the run's budget is
+#   spent: the VM stops as at its cap, at boot or within a minute)
 #
 # Spot VMs (gcp-launch.sh SPOT=1) are stopped, not deleted, on preemption and
 # started again by scripts/gcp-watch.sh: the script then resumes the same run
@@ -60,6 +62,9 @@ record_cap() {
   status="capped at $CAP_TOTAL s"
 }
 
+budget_stop() { [ "$(md rbench-budget-stop)" = 1 ]; }
+stop_for_budget() { echo "run budget reached"; record_cap; status="stopped: run budget"; exit 0; }
+
 setup_docker() {
   command -v docker >/dev/null || apt-get install -yq docker.io docker-compose-v2 docker-buildx git zstd curl python3
   mkdir -p "$DOCKER_ETC" && echo "{\"data-root\": \"$DATA/docker\"}" > "$DOCKER_ETC/daemon.json" && systemctl restart docker
@@ -76,6 +81,7 @@ else
   setup_docker
   trap finish EXIT
   cd "$DATA/bench" || exit 1
+  budget_stop && stop_for_budget  # before anything else, also before a move to on-demand
   # The area this VM was in when it was preempted: the first one without three
   # repetitions, by phase (main, then cold:<area>, defaults:<area>).
   # gcp-watch.sh moves the VM to on-demand after two in one area.
@@ -117,6 +123,7 @@ ran=$(( $(cat "$DATA/rbench-alive" 2>/dev/null | wc -l) * ALIVE_S ))
 left_total=$(( CAP_TOTAL - ran )); left_main=$(( CAP_MAIN - ran ))
 [ $left_total -gt 600 ] || { echo "cap reached ($ran s run)"; record_cap; exit 0; }
 [ $left_main -gt 600 ] || left_main=600
+budget_stop && stop_for_budget
 
 # Only the datasets this system's areas read (SF100 alone is 26 GB). Checked by
 # a marker, not by `resumed`: a VM preempted while downloading fetches again.
@@ -156,15 +163,25 @@ if [ ! -f "$DATA/rbench-datasets-ok" ] && [[ " $need " == *" ldbc-snb-sf100 "* ]
 fi
 touch "$DATA/rbench-datasets-ok"
 
+# The benchmark is starting: gcp-launch.sh waits for this on the first VM
+# before it creates the others.
+echo "$(date -u +%FT%T) running" | gcloud storage cp - "$REC/$SYSTEM.running" || true
+
 # One system; the main phase capped (areas not run are recorded, dev-run.sh),
 # every phase together capped by `timeout` (a hard stop).
 SCALE=full PROFILE=profiles/gcp-n2-standard-16.env ONLY=$SYSTEM OUT=$OUT RESUME_REPS=1 \
   RESULTS_BUCKET="$REC" SYSTEM_MAX_S=$left_main \
-  timeout --signal=TERM --kill-after=300 "$left_total" scripts/queue.sh
+  timeout --signal=TERM --kill-after=300 "$left_total" scripts/queue.sh &
+qpid=$!
+# The run's budget, checked every minute while the queue runs.
+( while sleep "$ALIVE_S"; do budget_stop && { touch "$DATA/rbench-budget-stop"; kill -TERM $qpid; break; }; done ) &
+poll=$!
+wait $qpid
 rc=$?
+kill $poll 2>/dev/null
 [ -f "$DATA/sf100.sha256" ] && mkdir -p "$OUT" && cp "$DATA/sf100.sha256" "$OUT/ldbc-snb-sf100.sha256"
 case $rc in
   0) status=done ;;
-  124|137) record_cap ;;
+  124|137|143) record_cap; [ -f "$DATA/rbench-budget-stop" ] && status="stopped: run budget" ;;
   *) status="failed: queue exit $rc (see $SYSTEM-startup.log and queue.log)" ;;
 esac

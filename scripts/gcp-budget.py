@@ -13,7 +13,10 @@ defaults phases, plus SETUP_H per VM (image pulls, dataset download and
 cuts). The factors are rough (dev → full is 10× the rows, 10× the vectors at
 SF10 → SF100 and the same text set); the first full-scale smoke checks them.
 The cap is the projection times MARGIN; a system without dev timings gets
-DEFAULT_CAP_H and is flagged. Prices are the us-central1 on-demand list prices
+DEFAULT_CAP_H and is flagged. The run's budget (BUDGET, --budget) must hold
+the expected cost at the chosen provisioning and disk, or the exit code is 3
+and gcp-launch.sh creates nothing; past it during the run, scripts/gcp-watch.sh
+stops every VM (each records its unfinished areas as not run). Prices are the us-central1 on-demand list prices
 read on 2026-12-02 (check before a run: cloud.google.com/compute/vm-instance-pricing,
 cloud.google.com/compute/disks-image-pricing); override with --vm-hour / --disk-gb-month.
 """
@@ -33,6 +36,7 @@ PHASES_FACTOR = 1.25  # cold (first ANN series again) and defaults (vector, filt
 SETUP_H = 2.0
 MARGIN = 1.5
 DEFAULT_CAP_H = 72.0
+BUDGET = 900.0  # USD for the whole run
 VM_HOUR = 0.7769  # n2-standard-16, us-central1, on-demand
 SPOT_HOUR = 0.466  # n2-standard-16, us-central1, spot (2026-12-02; spot prices move, check before a run)
 # Spot preemption model (an assumption, not a measurement): PREEMPT_PER_DAY
@@ -96,7 +100,8 @@ def main() -> int:
     p.add_argument("--spot-hour", type=float, default=SPOT_HOUR)
     p.add_argument("--preempt-per-day", type=float, default=PREEMPT_PER_DAY)
     p.add_argument("--disk-gb-month", type=float, default=DISK_GB_MONTH)
-    p.add_argument("--budget", type=float, default=2000 / 3, help="USD the run should stay within (default a third of 2,000)")
+    p.add_argument("--budget", type=float, default=BUDGET, help=f"USD the run must stay within (default {BUDGET:.0f})")
+    p.add_argument("--provisioning", default="on-demand", choices=["on-demand", "spot"], help="provisioning of every VM, for the budget check")
     p.add_argument("--disk", default="pd-ssd-1tb", choices=sorted(DISKS), help="disk option for the main estimate")
     p.add_argument("--only", default="", help="space-separated systems (default every published system)")
     p.add_argument("--timing-from", action="append", default=[], metavar="SYSTEM=OTHER",
@@ -160,13 +165,20 @@ def main() -> int:
         od = sum(h * (a.vm_hour + disk_rate(opt, need[n])) for n, h in hours.items())
         sp = sum(h * (a.spot_hour + disk_rate(opt, need[n])) for n, h in spot_hours.items())
         print(f"  {opt:17} ${disk_rate(opt, max(need.values())):.3f}/h per VM  on-demand ${od:5.0f}  spot ${sp:5.0f}  {'' if fits else 'TOO SMALL for some systems; '}{d['note']}")
-    print(f"wall time: the longest cap, {max(r[3] for r in rows):.0f} h; budget ${a.budget:.0f}: " +
-          ("worst case fits" if worst * rate <= a.budget else "WORST CASE EXCEEDS THE BUDGET: lower MARGIN or caps, or run fewer systems"))
+    # The check, at the chosen provisioning and disk. A cap counts running
+    # time only, so a spot VM's worst case is its cap at the spot price.
+    chosen = spot_rate if a.provisioning == "spot" else rate
+    expected = all_spot if a.provisioning == "spot" else on_demand
+    print(f"wall time: the longest cap, {max(r[3] for r in rows):.0f} h")
+    print(f"budget ${a.budget:.0f} ({a.provisioning}, {a.disk}): expected ${expected:.0f}, worst case ${worst * chosen:.0f} "
+          f"(${chosen:.3f} per VM-hour) -> " + ("worst case fits" if worst * chosen <= a.budget else
+          "expected fits; past the budget gcp-watch.sh stops every VM" if expected <= a.budget else "EXPECTED COST EXCEEDS THE BUDGET"))
+    print(f"rates for scripts/gcp-watch.sh: VM_HOUR={chosen - disk_hour:.4f} DISK_HOUR={disk_hour:.4f} BUDGET={a.budget:.0f}")
     if a.caps:
         with open(a.caps, "w") as fh:
             fh.write("\n".join(caps) + "\n")
         print(f"caps written to {a.caps}")
-    return 0
+    return 0 if expected <= a.budget else 3
 
 
 if __name__ == "__main__":

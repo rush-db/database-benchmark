@@ -1,6 +1,6 @@
-# RushDB 3.0.16: tuning
+# RushDB 3.0.17: tuning
 
-**Image:** `rushdb/rushdb:3.0.16` (digest in `digests.lock`), the latest published release (Docker Hub and GitHub release v3.0.16, 2026-11-29). The run checks that the running binary reports exactly 3.0.16 (anything else is another image and stops the run) and records the report in `env.json` (`binary_reported`). Runs before 2026-12-13, when 3.0.16 is two weeks old (METHOD: version selection), are internal dev evaluations: `env.json` records `not_publishable_until` and the summary marks them not publishable. Results are published only from a tagged, pullable image (CHARTER §1) · **Licence:** Apache-2.0 · **Durability class:** A
+**Image:** `rushdb/rushdb:3.0.17` (digest in `digests.lock`), the latest published release (Docker Hub and GitHub release v3.0.17, 2026-12-06). The run checks that the running binary reports exactly 3.0.17 (anything else is another image and stops the run) and records the report in `env.json` (`binary_reported`). Runs before 2026-12-20, when 3.0.17 is two weeks old (METHOD: version selection), are internal dev evaluations: `env.json` records `not_publishable_until` and the summary marks them not publishable. Results are published only from a tagged, pullable image (CHARTER §1) · **Licence:** Apache-2.0 · **Durability class:** A
 
 **Client:** the official Python SDK `rushdb` 3.4.2 in direct mode (`RushDB(token, direct=True, engine_url=...)`), sending native Protocol v1 operations through `client.engine`, which keeps one HTTP/1.1 keep-alive connection per thread, as `docs/manual/connectivity/http-api.md` recommends for SDKs and bulk loads. The SDK's transport timeout is raised from 120 s to the settle limit (METHOD.md §1), so no bulk request is cut off before the method's own limits. The schema area's response size is now measured as the compact JSON of each response (the SDK returns parsed responses), not the raw HTTP body. No statement language is enabled, so the server runs with its default language set.
 
@@ -15,7 +15,7 @@
 | `RUSHDB_VECTOR_CACHE_BYTES` | engine default | 8 GiB | Keep the HNSW graph resident at 1M × 1536-d (otherwise `fallback: budget`) | [Vector search](https://docs.rushdb.com/indexes-and-search/vector-search), "Exact versus approximate" |
 | `RUSHDB_MANAGED_LIMIT` | 512 MiB | 24 GiB | The managed envelope must hold the caches above with headroom | [Configuration](https://docs.rushdb.com/operations/configuration) |
 | `RUSHDB_DISK_SPACE_THRESHOLD_PERCENT` | 10 | 10 (1 only for smoke runs on a nearly full dev disk) | Unchanged for published runs | `rushdb serve --help` |
-| `RUSHDB_VECTOR_GRAPH_SCALAR` | `i8` | `i8`; `f16` only for the F16 graph series, on its own new stack | The documented graph precision option, run as its own labelled series | Vector search, "Graph precision"; configuration reference, vector indexes ([vector search, graph precision](https://github.com/rush-db/rushdb/blob/v3.0.16/docs/manual/indexes-and-search/vector-search.md#graph-precision); [configuration reference](https://github.com/rush-db/rushdb/blob/v3.0.16/docs/manual/reference/configuration-reference.md), both at v3.0.16) |
+| `RUSHDB_VECTOR_GRAPH_SCALAR` | `i8` | `i8`; `f16` only for the F16 graph series, on its own new stack | The documented graph precision option, run as its own labelled series | Vector search, "Graph precision"; configuration reference, vector indexes ([vector search, graph precision](https://github.com/rush-db/rushdb/blob/v3.0.17/docs/manual/indexes-and-search/vector-search.md#graph-precision); [configuration reference](https://github.com/rush-db/rushdb/blob/v3.0.17/docs/manual/reference/configuration-reference.md), both at v3.0.17) |
 
 `compose.defaults.yml` removes every row above for the "defaults" series.
 
@@ -25,10 +25,10 @@ Each setting below is tried at dev scale on the pinned release before the first 
 
 | Setting | Tried | Result |
 |---|---|---|
-| `RUSHDB_VECTOR_EXACT_MAX_POOL` | 1000 (default 5000) | to be measured on 3.0.16 |
-| `RUSHDB_CHECKPOINT_INTERVAL_SECONDS` | 60 (default 5) | to be measured on 3.0.16 |
-| `RUSHDB_TENANT_BULK_CONCURRENCY` + `RUSHDB_MAX_GROUP_DELAY_MS` | 0 (unlimited) + 1 ms (defaults 2 + 0) | to be measured on 3.0.16 |
-| `RUSHDB_DURABILITY` | `async` (measurement only) | to be measured on 3.0.16; not usable for published runs, since class A requires the fsync per commit |
+| `RUSHDB_VECTOR_EXACT_MAX_POOL` | 1000 (default 5000) | to be measured on 3.0.17 |
+| `RUSHDB_CHECKPOINT_INTERVAL_SECONDS` | 60 (default 5) | to be measured on 3.0.17 |
+| `RUSHDB_TENANT_BULK_CONCURRENCY` + `RUSHDB_MAX_GROUP_DELAY_MS` | 0 (unlimited) + 1 ms (defaults 2 + 0) | to be measured on 3.0.17 |
+| `RUSHDB_DURABILITY` | `async` (measurement only) | to be measured on 3.0.17; not usable for published runs, since class A requires the fsync per commit |
 
 ## How each area is served
 
@@ -46,7 +46,7 @@ Each setting below is tried at dev scale on the pinned release before the first 
 
 ## Disclosed limits
 
-- HNSW `M` and `ef_construction` are fixed at the engine's defaults and cannot be tuned (none is documented at 3.0.16) (every system's HNSW is built with its vendor's defaults). Only the search breadth `ef` is swept. At the pinned 3.0.16 the default ANN graph stores 8-bit (I8) codes and every candidate is re-scored against the stored 32-bit vector, so the default series is labelled quantized (`int8`); F16 graphs (`resources.vector-graph-scalar: f16`, `RUSHDB_VECTOR_GRAPH_SCALAR`) run as a second labelled series (`f16`). The setting is a server setting that applies to segments built after it, so the vector area runs the F16 series on a new, empty stack started with it and brings the default stack back afterwards; its rows record `server_env`. After each ANN build the adapter reads the index stats (`describe.vectorIndex`, `annLifecycle.graphScalars`: resident graph segments counted by precision) and checks that every segment holds the series' precision (`i8` or `f16`); a mixed or other result, or no resident graph, fails the method check, so the series is not verified and its numbers are marked wrong. The counts are recorded on the load row (`build_info.graph_scalars`). Both are placed with the other quantized series; RushDB has no full-precision ANN series.
+- HNSW `M` and `ef_construction` are fixed at the engine's defaults and cannot be tuned (none is documented at 3.0.17) (every system's HNSW is built with its vendor's defaults). Only the search breadth `ef` is swept. At the pinned 3.0.17 the default ANN graph stores 8-bit (I8) codes and every candidate is re-scored against the stored 32-bit vector, so the default series is labelled quantized (`int8`); F16 graphs (`resources.vector-graph-scalar: f16`, `RUSHDB_VECTOR_GRAPH_SCALAR`) run as a second labelled series (`f16`). The setting is a server setting that applies to segments built after it, so the vector area runs the F16 series on a new, empty stack started with it and brings the default stack back afterwards; its rows record `server_env`. After each ANN build the adapter reads the index stats (`describe.vectorIndex`, `annLifecycle.graphScalars`: resident graph segments counted by precision) and checks that every segment holds the series' precision (`i8` or `f16`); a mixed or other result, or no resident graph, fails the method check, so the series is not verified and its numbers are marked wrong. The counts are recorded on the load row (`build_info.graph_scalars`). Both are placed with the other quantized series; RushDB has no full-precision ANN series.
 - `mode: auto` (the default) answers exactly below 5,000 vectors and while the ANN graph is warming (`fallback: annWarming`); the suite sets `mode` explicitly so each series is what its label says.
 - One writer per node: concurrent writers share one commit pipeline (`docs/manual/operations/capacity-planning.md`).
 - Text search has one analyzer, with no stemming or stop words, so the "english analyzer" series is not supported.

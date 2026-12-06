@@ -47,7 +47,7 @@ A system is only placed among systems of the same class:
 
   | System | Quantized or reduced-precision series run | Documentation |
   |---|---|---|
-  | RushDB | the default at the pinned version: 3.0.16 builds 8-bit (I8) graphs re-ranked against f32; F16 graphs (`resources.vector-graph-scalar: f16`) as a labelled series; after each build the graph's precision is read back from the index stats (`annLifecycle.graphScalars`), and a series whose graph holds any other precision fails its method check | `systems/rushdb/TUNING.md` |
+  | RushDB | the default at the pinned version: 3.0.17 builds 8-bit (I8) graphs re-ranked against f32; F16 graphs (`resources.vector-graph-scalar: f16`) as a labelled series; after each build the graph's precision is read back from the index stats (`annLifecycle.graphScalars`), and a series whose graph holds any other precision fails its method check | `systems/rushdb/TUNING.md` |
   | PostgreSQL + pgvector | `halfvec` HNSW index (f16); HNSW on `binary_quantize(embedding)` with re-ranking (binary) | pgvector README at v0.8.7 |
   | ParadeDB | the vendor-default index, which pre-scores with quantized codes (labelled) | `systems/paradedb/TUNING.md` |
   | SereneDB | sq8 | `systems/serenedb/TUNING.md` |

@@ -111,8 +111,8 @@ def test_a_local_release_candidate_is_labelled_as_the_rc_never_by_its_binary(mon
 
 
 def test_the_published_rushdb_pin_checks_its_binary_reports_the_tag(monkeypatch, tmp_path):
-    """RushDB runs the published 3.0.16: no RC label, and the running binary
-    must report 3.0.16 (recorded as binary_reported); any other report stops
+    """RushDB runs the published 3.0.17: no RC label, and the running binary
+    must report 3.0.17 (recorded as binary_reported); any other report stops
     the run, verify refuses an env.json with another, and a pin whose expected
     report differs from its image tag does not load."""
     import json
@@ -120,45 +120,45 @@ def test_the_published_rushdb_pin_checks_its_binary_reports_the_tag(monkeypatch,
     from rbench.harness.systems import load_system
 
     s = load_system("rushdb")
-    assert s.images == ["rushdb/rushdb:3.0.16"] and s.binary_reports == "3.0.16"
+    assert s.images == ["rushdb/rushdb:3.0.17"] and s.binary_reports == "3.0.17"
     assert not s.prerelease and s.label == "RushDB"
-    monkeypatch.setattr(type(s), "make_adapter", lambda self: _Server("3.0.16"))
-    monkeypatch.setattr(env, "image_digests", lambda s: {i: "rushdb/rushdb@sha256:cbd2" for i in s.images})
+    monkeypatch.setattr(type(s), "make_adapter", lambda self: _Server("3.0.17"))
+    monkeypatch.setattr(env, "image_digests", lambda s: {i: "rushdb/rushdb@sha256:2a1b" for i in s.images})
     monkeypatch.setattr(env, "on_registry", lambda d: True)
     entry = env._system_entry(s)
-    assert entry["binary_reported"] == "3.0.16" and "prerelease" not in entry
-    monkeypatch.setattr(type(s), "make_adapter", lambda self: _Server("3.0.15"))
+    assert entry["binary_reported"] == "3.0.17" and "prerelease" not in entry
+    monkeypatch.setattr(type(s), "make_adapter", lambda self: _Server("3.0.16"))
     with pytest.raises(RuntimeError, match="not the pinned release"):
         env._binary_version(s)
 
     monkeypatch.setattr(verify, "load_system", lambda n: s)
     monkeypatch.setattr(verify, "_locked", lambda n: {})
-    for reported in ("3.0.15", "3.0.16"):
+    for reported in ("3.0.16", "3.0.17"):
         json.dump({"systems": {"rushdb": {"label": s.label, "binary_reported": reported}}}, open(tmp_path / "env-rushdb.json", "w"))
         bad = [p for p in verify.check_pins(str(tmp_path)) if "binary reported" in p]
-        assert bool(bad) is (reported != "3.0.16")
+        assert bool(bad) is (reported != "3.0.17")
 
     d = tmp_path / "systems" / "rushdb"
     d.mkdir(parents=True)
     raw = open(os.path.join(s.dir, "system.toml")).read()
-    (d / "system.toml").write_text(raw.replace('binary_reports = "3.0.16"', 'binary_reports = "3.0.15"'))
+    (d / "system.toml").write_text(raw.replace('binary_reports = "3.0.17"', 'binary_reports = "3.0.16"'))
     monkeypatch.setattr(systems, "SYSTEMS_DIR", str(tmp_path / "systems"))
     with pytest.raises(ValueError, match="differs from the image tag"):
         load_system("rushdb")
 
 
 def test_a_pin_under_two_weeks_old_is_not_publishable(tmp_path):
-    """METHOD's version selection: 3.0.16 (published 2026-11-29) runs before
-    2026-12-13 as an internal evaluation, recorded and refused by the summary."""
+    """METHOD's version selection: 3.0.17 (published 2026-12-06) runs before
+    2026-12-20 as an internal evaluation, recorded and refused by the summary."""
     import datetime, json
     from rbench.harness import env, results
     from rbench.harness.systems import load_system
 
     s = load_system("rushdb")
-    assert s.published == "2026-11-29"
-    assert env._release_age(s, datetime.date(2026, 11, 30)) == {"published": "2026-11-29", "not_publishable_until": "2026-12-13"}
-    assert env._release_age(s, datetime.date(2026, 12, 13)) == {"published": "2026-11-29"}
-    own = {"label": s.label, "images": {"rushdb/rushdb:3.0.16": "d"}, "on_registry": {"rushdb/rushdb:3.0.16": True}, "not_publishable_until": "2026-12-13"}
+    assert s.published == "2026-12-06"
+    assert env._release_age(s, datetime.date(2026, 12, 7)) == {"published": "2026-12-06", "not_publishable_until": "2026-12-20"}
+    assert env._release_age(s, datetime.date(2026, 12, 20)) == {"published": "2026-12-06"}
+    own = {"label": s.label, "images": {"rushdb/rushdb:3.0.17": "d"}, "on_registry": {"rushdb/rushdb:3.0.17": True}, "not_publishable_until": "2026-12-20"}
     json.dump({"scale": "dev", "harness_commit": "c", "systems": {"rushdb": own}}, open(tmp_path / "env-rushdb.json", "w"))
     out = results.provenance(str(tmp_path))
-    assert not out["publishable"] and any("not publishable until 2026-12-13" in r for r in out["not_publishable_because"])
+    assert not out["publishable"] and any("not publishable until 2026-12-20" in r for r in out["not_publishable_because"])

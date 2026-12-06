@@ -79,6 +79,11 @@ exit 0
 
 
 def _launch(tmp_path, scheduling):
+    # The real launch embeds when the pinned files are missing (CI has no dataset cache).
+    if not os.path.exists(os.path.join(ROOT, "datasets", "cache", "beir-scidocs", "bge-small-en-v1.5.model.json")):
+        import pytest
+
+        pytest.skip("pinned embeddings not on this host")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "gcloud").write_text(GCLOUD)

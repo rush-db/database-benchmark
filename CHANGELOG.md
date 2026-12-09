@@ -62,6 +62,7 @@ Pin changes (each is the newest stable release at least two weeks old on 2026-12
 - Redis 8.10.3 → 8.12.0 (2026-11-22).
 - Relate 1.2.0 → 1.5.0 (2026-12-01): packed vector storage; the base image `gcr.io/distroless/cc-debian13:latest` was rebuilt upstream and is re-locked by digest.
 - RushDB 3.0.16 → 3.0.17 (2026-12-06): two weeks old only on 2026-12-20, so results from it carry `not_publishable_until` and are published from then. Schema changes finish within the settle limit (3.0.16 stopped at it on snapshot conflicts).
+- RushDB 3.0.17 → 3.0.18 (2026-12-08): two weeks old only on 2026-12-22, so results from it carry `not_publishable_until` and are published from then. An equality or `$in` filter on values no record holds no longer reads every record of the property; float `$sum` and `$avg` are compensated (Neumaier).
 - Valkey bundle 9.1.4 → 9.2.0 (2026-11-19): Valkey 9.2.0, valkey-search 1.3.0 (BM25STD text ranking, `FT.HYBRID`, `FLOAT16`: the text, hybrid and f16 series now run), valkey-json 1.1.0.
 - Weaviate 1.40.5 → 1.41.0 (2026-11-23).
 - Clients: pymilvus 3.0.3 → 3.0.4, weaviate-client 4.25.0 → 4.25.1.

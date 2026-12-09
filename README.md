@@ -23,7 +23,7 @@ Across all areas it also records developer-experience counts, operational demand
 
 | System | Image(s) | Areas |
 |---|---|---|
-| RushDB | `rushdb/rushdb:3.0.17` | all eight |
+| RushDB | `rushdb/rushdb:3.0.18` | all eight |
 | PostgreSQL 18 + pgvector | `pgvector/pgvector:0.8.7-pg18-trixie` | all eight (text is `ts_rank`, traversals are recursive CTEs) |
 | …with ParadeDB `pg_search` | `paradedb/paradedb:0.27.1-pg18` | vector (beta index), filtering (filter-aware vector search), text (BM25), hybrid |
 | …with Apache AGE | `apache/age:release_PG18_1.8.0` | traversals (Cypher) |

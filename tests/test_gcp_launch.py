@@ -9,6 +9,20 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _repo_with_head(tmp_path):
+    """REPO for the launcher: a repository sharing this checkout's objects whose
+    one branch is HEAD, so the branch check passes where HEAD is on no branch
+    (CI checks out a pull request's merge commit)."""
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    repo = tmp_path / "repo.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(repo)], check=True)
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                            capture_output=True, text=True, check=True).stdout.strip()
+    (repo / "objects" / "info" / "alternates").write_text(os.path.join(common, "objects") + "\n")
+    subprocess.run(["git", "update-ref", "refs/heads/main", head], cwd=repo, check=True)
+    return str(repo), head
+
+
 def test_dry_run_calls_nothing_on_gcp(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -18,8 +32,8 @@ def test_dry_run_calls_nothing_on_gcp(tmp_path):
     stub.chmod(0o755)
     dev = tmp_path / "dev"
     dev.mkdir()
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", DRY_RUN="1", REPO=ROOT,
+    repo, head = _repo_with_head(tmp_path)
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", DRY_RUN="1", REPO=repo,
                COMMIT=head, BUCKET="gs://example-bucket", RUN="2099-01-01-full", DEV_RESULTS=str(dev),
                ONLY="qdrant", SPOT="all")
     env.pop("PROJECT", None)
@@ -48,8 +62,8 @@ def test_dry_run_calls_nothing_on_gcp(tmp_path):
 def test_launch_refuses_a_run_over_its_budget(tmp_path):
     dev = tmp_path / "dev"
     dev.mkdir()
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    env = dict(os.environ, DRY_RUN="1", REPO=ROOT, COMMIT=head, BUCKET="gs://b", RUN="x", DEV_RESULTS=str(dev),
+    repo, head = _repo_with_head(tmp_path)
+    env = dict(os.environ, DRY_RUN="1", REPO=repo, COMMIT=head, BUCKET="gs://b", RUN="x", DEV_RESULTS=str(dev),
                ONLY="qdrant", BUDGET="1")
     r = subprocess.run(["bash", "scripts/gcp-launch.sh"], cwd=ROOT, env=env, capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=120)
@@ -63,6 +77,17 @@ def test_dry_run_refuses_a_commit_the_vms_cannot_check_out(tmp_path):
     r = subprocess.run(["bash", "scripts/gcp-launch.sh"], cwd=ROOT, env=env, capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=60)
     assert r.returncode == 2 and "is not in this repository" in r.stderr
+
+
+def test_dry_run_refuses_a_commit_on_no_branch_of_repo(tmp_path):
+    dev = tmp_path / "dev"
+    dev.mkdir()
+    repo, head = _repo_with_head(tmp_path)
+    subprocess.run(["git", "update-ref", "-d", "refs/heads/main"], cwd=repo, check=True)
+    env = dict(os.environ, DRY_RUN="1", REPO=repo, COMMIT=head, BUCKET="gs://b", RUN="x", DEV_RESULTS=str(dev))
+    r = subprocess.run(["bash", "scripts/gcp-launch.sh"], cwd=ROOT, env=env, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=60)
+    assert r.returncode == 2 and "is on no branch of" in r.stderr
 
 
 GCLOUD = """#!/bin/bash
@@ -90,9 +115,9 @@ def _launch(tmp_path, scheduling):
     (bin_dir / "gcloud").chmod(0o755)
     dev = tmp_path / "dev"
     dev.mkdir()
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    repo, head = _repo_with_head(tmp_path)
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", STUB_CALLS=str(tmp_path / "calls"),
-               STUB_SCHEDULING=scheduling, REPO=ROOT, COMMIT=head, BUCKET="gs://b", RUN="r", DEV_RESULTS=str(dev),
+               STUB_SCHEDULING=scheduling, REPO=repo, COMMIT=head, BUCKET="gs://b", RUN="r", DEV_RESULTS=str(dev),
                ONLY="neo4j qdrant", SPOT="all")
     for k in ("PROJECT", "IMAGE", "DRY_RUN", "FIRST"):
         env.pop(k, None)

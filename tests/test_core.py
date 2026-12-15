@@ -821,6 +821,59 @@ def test_area_watchdog_stops_a_hung_area(tmp_path, monkeypatch):
     rows = [json.loads(l) for l in open(tmp_path / "x.jsonl")]
     assert exits == [5] and any("area limit" in r.get("error", "") for r in rows)
     assert any(r.get("stopped_by_watchdog") for r in rows)
+    assert any(r["kind"] == "timed_out" and r["support"] == "timed out" and r["limit_s"] == 0.2 for r in rows)
+
+
+def test_area_limits_file_sets_the_limit_per_system_and_area(tmp_path, monkeypatch):
+    from rbench.harness import runner
+
+    f = tmp_path / "limits.tsv"
+    f.write_text("relate\tschema\t1800\nrelate\twrite\t900\nqdrant\tschema\t600\n")
+    monkeypatch.setenv("RBENCH_AREA_LIMITS", str(f))
+    monkeypatch.setattr(runner, "AREA_MAX_S", 7200.0)
+    assert runner.area_limit("relate", "schema") == 1800 and runner.area_limit("qdrant", "schema") == 600
+    assert runner.area_limit("relate", "vector") == 7200  # not listed: RBENCH_AREA_MAX_S
+
+
+def test_a_timed_out_area_is_never_a_result(tmp_path, monkeypatch):
+    import threading
+
+    calls, exits = [], []
+    runner, mod = _fake_runner(monkeypatch, calls)
+    f = tmp_path / "limits.tsv"
+    f.write_text("x\tvector\t0.2\n")
+    monkeypatch.setenv("RBENCH_AREA_LIMITS", str(f))
+    stopped = threading.Event()
+    monkeypatch.setattr(runner.os, "_exit", lambda code: exits.append(code) or stopped.set())
+
+    def hang(ctx):
+        ctx.rec.measure("fast series", {"p50_ms": 1.0})
+        stopped.wait(5)
+
+    mod.run = hang
+
+    class A:
+        def connect(self): pass
+        def noop(self): pass
+        def reset(self): pass
+        def close(self): pass
+
+    class S:
+        name, title, areas, extra, embedded = "x", "X", ["vector", "text"], {}, True
+        def make_adapter(self): return A()
+        def areas_at(self, scale): return self.areas
+
+    try:
+        runner.run_system(S(), runner.RunOptions(reps=1, areas=["vector", "text"], out_dir=str(tmp_path)))
+    except ValueError:
+        pass
+    from rbench.harness.results import load, summarize
+
+    rows = load(str(tmp_path / "x.jsonl"))
+    out = summarize(rows)["x"]
+    assert exits == [5]
+    assert out["vector"]["*"]["support"] == "timed out" and "last series recorded: fast series" in out["vector"]["*"]["reason"]
+    assert out["text"]["*"]["support"] == "not run (timed out)"
 
 
 def test_budget_stop_records_unfinished_areas_as_not_run(tmp_path):
@@ -862,3 +915,99 @@ def test_embed_refuses_files_other_than_the_pinned_embeddings(tmp_path):
         (d / f).write_text("not the pinned bytes")
     r = subprocess.run([sys.executable, "datasets/embed.py", "beir-scidocs"], capture_output=True, text=True, env={**os.environ, "RBENCH_DATA": str(tmp_path)})
     assert r.returncode != 0 and "not the pinned embeddings" in r.stderr
+
+
+def _container_system(areas):
+    class A:
+        def connect(self): pass
+        def noop(self): pass
+        def reset(self): pass
+        def close(self): pass
+
+    class S:
+        name, title, extra, embedded = "x", "X", {}, False
+        def make_adapter(self): return A()
+        def areas_at(self, scale): return self.areas
+
+    S.areas = areas
+    return S()
+
+
+def test_a_first_timeout_restarts_the_system_and_the_next_area_runs(tmp_path, monkeypatch):
+    import sys
+    import threading
+    import types
+
+    calls, exits = [], []
+    runner, mod = _fake_runner(monkeypatch, calls)
+    cut = threading.Event()
+    monkeypatch.setattr(runner, "down", lambda s: calls.append("down") or cut.set())
+    monkeypatch.setattr(runner, "_evidence", lambda s: "stats")
+    monkeypatch.setattr(runner.os, "_exit", lambda code: exits.append(code))
+    (tmp_path / "limits.tsv").write_text("x\tvector\t0.2\n")
+    monkeypatch.setenv("RBENCH_AREA_LIMITS", str(tmp_path / "limits.tsv"))
+
+    def hung(ctx):
+        ctx.rec.measure("before the hang", {"p50_ms": 1.0})
+        cut.wait(5)  # the call fails once the stack goes down
+        ctx.rec.measure("after the cut", {"p50_ms": 0.1})  # not a result
+        raise ConnectionError("connection reset")
+
+    mod.run = hung
+    text = types.ModuleType("fake_text")
+    text.run = lambda ctx: ctx.rec.measure("text series", {"p50_ms": 2.0})
+    monkeypatch.setitem(sys.modules, "fake_text", text)
+    monkeypatch.setitem(runner.DISCIPLINE_MODULES, "text", "fake_text")
+    runner.run_system(_container_system(["vector", "text"]), runner.RunOptions(reps=2, areas=["vector", "text"], out_dir=str(tmp_path)))
+    from rbench.harness.results import load, summarize
+
+    out = summarize(load(str(tmp_path / "x.jsonl")))["x"]
+    assert exits == []
+    assert out["vector"]["*"]["support"] == "timed out" and "after the cut" not in out["vector"]
+    assert out["vector"]["*"]["errors"] and not any("ConnectionError" in e for e in out["vector"]["*"]["errors"])
+    assert out["text"]["text series"]["reps"] == 2  # the next area ran, every repetition
+    assert calls[-3:] == ["down", "up", "down"]  # restarted after the timeout; taken down at the end
+
+
+def test_a_second_timeout_stops_the_system(tmp_path, monkeypatch):
+    import sys
+    import threading
+    import types
+
+    calls, exits = [], []
+    runner, mod = _fake_runner(monkeypatch, calls)
+    cut = threading.Event()
+    stopped = threading.Event()
+
+    def down(s):
+        calls.append("down")
+        cut.set()
+
+    monkeypatch.setattr(runner, "down", down)
+    monkeypatch.setattr(runner, "up", lambda s: calls.append("up") or cut.clear() or 0.0)
+    monkeypatch.setattr(runner, "_evidence", lambda s: "stats")
+    monkeypatch.setattr(runner.os, "_exit", lambda code: exits.append(code) or stopped.set())
+    (tmp_path / "limits.tsv").write_text("x\tvector\t0.2\nx\ttext\t0.2\n")
+    monkeypatch.setenv("RBENCH_AREA_LIMITS", str(tmp_path / "limits.tsv"))
+
+    def hung(ctx):
+        cut.wait(5)
+        raise ConnectionError("connection reset")
+
+    mod.run = hung
+    text = types.ModuleType("fake_text2")
+    text.run = lambda ctx: stopped.wait(5)  # hangs; the second timeout ends the process
+    monkeypatch.setitem(sys.modules, "fake_text2", text)
+    monkeypatch.setitem(runner.DISCIPLINE_MODULES, "text", "fake_text2")
+    monkeypatch.setitem(runner.DISCIPLINE_MODULES, "hybrid", "fake_text2")
+    try:
+        runner.run_system(_container_system(["vector", "text", "hybrid"]),
+                          runner.RunOptions(reps=1, areas=["vector", "text", "hybrid"], out_dir=str(tmp_path)))
+    except ValueError:
+        pass
+    from rbench.harness.results import load, summarize
+
+    out = summarize(load(str(tmp_path / "x.jsonl")))["x"]
+    assert exits[:1] == [5]
+    assert out["vector"]["*"]["support"] == "timed out" and out["text"]["*"]["support"] == "timed out"
+    assert out["hybrid"]["*"]["support"] == "not run (timed out)"

@@ -25,6 +25,10 @@ def test_redisearch_filters():
     assert query_filter(COMBINED, TYPES) == "(@active:{true} @category:{music} @price:[-inf (100.0])"
     assert tag("x-y.z") == r"x\-y\.z"
     assert text_query("What is BRCA1's role?") == "(What | is | BRCA1 | s | role)"
+    # valkey-search rejects a stop word inside an OR, so the valkey adapter leaves them out
+    from rbench.adapters.valkey import ValkeyAdapter
+
+    assert text_query("A Direct Search Method to solve", ValkeyAdapter.TEXT_STOPWORDS) == "(Direct | Search | Method | solve)"
 
 
 def test_redisearch_replies():

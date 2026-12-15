@@ -54,6 +54,7 @@ def test_dry_run_calls_nothing_on_gcp(tmp_path):
     assert "dry run done: 1 VMs" in out
     assert "first VM: rbench-2099-01-01-full-qdrant. Then: check that GCE accepted 'SPOT" in out
     assert "--max-run-duration" in out and "--instance-termination-action STOP" in out
+    assert "rbench-area-limits=vector:" in out  # no dev timing: the default limit for every area
     assert "rbench-cap-total-s=" in out and "results: gs://example-bucket/2099-01-01-full/2099-01-01-full-qdrant/" in out
     assert "budget $900 (spot, pd-ssd-1tb)" in out
     assert "then, for the whole run: RUN=2099-01-01-full BUCKET=gs://example-bucket ZONE=us-central1-a VM_HOUR=0.4660" in out
@@ -143,3 +144,26 @@ def test_a_first_vm_gce_scheduled_otherwise_stops_the_launch(tmp_path):
     r, creates = _launch(tmp_path, "SPOT\t262800\tDELETE")
     assert r.returncode == 4 and creates == ["rbench-r-qdrant"]
     assert "not 'SPOT 262800s STOP'" in r.stderr
+
+
+def test_area_limits_follow_the_dev_timings(tmp_path):
+    import json
+    import sys
+
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import importlib
+
+    budget = importlib.import_module("gcp-budget")
+    dev = tmp_path / "dev"
+    dev.mkdir()
+    rows = [{"kind": "area_done", "system": "qdrant", "area": "vector", "rep": r, "seconds": 100.0} for r in (1, 2, 3)]
+    rows += [{"kind": "area_done", "system": "qdrant", "area": "text", "rep": 1, "seconds": 2.0}]
+    (dev / "qdrant.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out = tmp_path / "limits.tsv"
+    r = subprocess.run([sys.executable, "scripts/gcp-budget.py", str(dev), "--only", "qdrant", "--area-limits", str(out)],
+                       cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert "area limits (full scale" in r.stdout, r.stdout + r.stderr
+    lim = {l.split("\t")[1]: int(l.split("\t")[2]) for l in out.read_text().splitlines()}
+    assert lim["vector"] == 3 * 100 * budget.FACTORS["vector"] + 600  # 3x the projected repetition + 10 min
+    assert lim["text"] == 3 * 2 + 600  # a short area still gets its 10 min
+    assert lim["filtering"] == budget.DEFAULT_AREA_LIMIT_S  # untimed

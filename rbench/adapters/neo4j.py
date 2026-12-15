@@ -94,6 +94,9 @@ class Neo4jAdapter(BoltCypherAdapter):
     json_modelling = "graph: customer node -[:HAS_ORDER]-> order nodes -[:HAS_ITEM]-> item nodes, one UNWIND + nested FOREACH per batch"
     csv_route = "LOAD CSV WITH HEADERS ... CALL { CREATE } IN CONCURRENT TRANSACTIONS OF 10000 ROWS"
     add_field_note = "schemaless: a new property is written directly"
+    # Bolt tx_timeout (the driver's Query timeout) overrides db.transaction.timeout,
+    # which is unset (no limit) by default.
+    TX_TIMEOUT = True
     support = {
         "vector.docs": Support.BUILTIN,
         "filter.vector": Support.BUILTIN,
@@ -225,9 +228,12 @@ class Neo4jAdapter(BoltCypherAdapter):
         rows = self._run(
             f"CYPHER 25 MATCH ({v}:{ident(spec.name)}) SEARCH {v} IN (FULLTEXT INDEX {ident(spec.name + '_text')} FOR $q LIMIT {int(k)}) "
             f"SCORE AS score RETURN {v}.doc_id AS id, score",
-            {"q": lucene_escape(query)},
+            {"q": self._fulltext_query(query)},
         )
         return [(int(r["id"]), float(r["score"])) for r in rows]
+
+    def _fulltext_query(self, query: str) -> str:
+        return lucene_escape(query)
 
     # schema ---------------------------------------------------------------------
     def describe_schema(self) -> SchemaDescription:

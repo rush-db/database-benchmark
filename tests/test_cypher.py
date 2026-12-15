@@ -1,5 +1,7 @@
 """Cypher-family translation: filters, nested JSON, CSV casts, text escaping. No Docker."""
 
+import re
+
 from rbench.adapters._cypher import (
     and_where,
     child_label,
@@ -95,6 +97,35 @@ def test_text_query_escaping():
     assert redisearch_query("graph node 12") == "~graph ~node ~12"
     assert redisearch_query("a-b, c! x|y") == "~a ~b ~c ~x ~y"
     assert quote_operators("a and b NOT c order") == 'a "and" b "NOT" c order'
+
+
+def test_relate_text_query_is_its_analyzer_tokens():
+    from rbench.adapters.relate import relate_terms
+
+    # Lucene reads the escaped Valve\-Point Neo4j gets as valve OR point;
+    # Relate 1.5.0 refuses it as a phrase, so it gets the tokens as words.
+    assert relate_terms("Valve-Point Economic Load Dispatch") == "Valve Point Economic Load Dispatch"
+    assert relate_terms("Let's FaCT++ (OWL): M&S DC/AC RRT* why?") == "Let s FaCT OWL M S DC AC RRT why"
+    assert relate_terms('"watchers" AND OR NOT snake_case résumé') == "watchers and or not snake_case résumé"
+    assert relate_terms("人工知能学会(第26回)文化,科学") == "人工知能学会 第26回 文化 科学"
+    assert not re.search(r"""[+\-!(){}\[\]^"'~*?:\\/&|]""", relate_terms("a-b +c !d (e) [f] {g} ^h \"i\" 'j' ~k *l ?m :n \\o /p &q |r"))
+
+
+def test_relate_and_neo4j_send_their_own_text_query():
+    from rbench.adapters.base import TextCollectionSpec
+    from rbench.adapters.neo4j import Neo4jAdapter
+    from rbench.adapters.relate import RelateAdapter
+
+    for cls, want in ((Neo4jAdapter, "Valve\\-Point"), (RelateAdapter, "Valve Point")):
+        sent = []
+
+        class A(cls):
+            def _run(self, q, p=None):
+                sent.append(p["q"])
+                return []
+
+        A({}).text_search_scored(TextCollectionSpec("docs"), "Valve-Point", 10)
+        assert sent == [want]
 
 
 

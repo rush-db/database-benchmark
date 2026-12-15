@@ -69,6 +69,8 @@ def _status(cell: dict[str, Any]) -> tuple[str, str, str]:
     """(css class, text, tooltip) of a series' status cell."""
     if cell.get("wrong"):
         return "wrong", "wrong", "an outcome check failed: its numbers are not comparable (CHARTER §6)"
+    if cell.get("support") == "timed out":
+        return "error", "timed out", cell.get("reason") or "past the area limit"
     if cell.get("errors"):
         return "error", f"error ({len(cell['errors'])})", "; ".join(str(e) for e in cell["errors"])
     support = cell.get("support")
@@ -76,8 +78,8 @@ def _status(cell: dict[str, Any]) -> tuple[str, str, str]:
         return "scope", "", cell.get("reason") or "out of scope (CHARTER §11)"
     if support == "not supported":
         return "unsupported", "not supported", cell.get("reason") or ""
-    if support == "not run (budget)":
-        return "unsupported", "not run (budget)", cell.get("reason") or "stopped at the system's wall-clock cap (METHOD §8a)"
+    if support and support.startswith("not run"):
+        return "unsupported", support, cell.get("reason") or "stopped at the system's wall-clock cap (METHOD §8a)"
     return "ok", support or "", ""
 
 
@@ -86,7 +88,7 @@ def _rows(summary: dict[str, Any], area: str, names: list[str]) -> tuple[list[tu
     for name in names:
         for series, cell in ((summary["results"].get(name) or {}).get(area) or {}).items():
             # The area-level row only matters when it says something.
-            if series == "*" and not (cell.get("errors") or cell.get("support") in ("not supported", "out of scope", "not run (budget)")):
+            if series == "*" and not (cell.get("errors") or cell.get("support") in ("not supported", "out of scope", "timed out") or str(cell.get("support")).startswith("not run")):
                 continue
             rows.append((name, series, cell))
             metrics |= set(cell.get("metrics") or {})

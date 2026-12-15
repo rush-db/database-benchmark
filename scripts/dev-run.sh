@@ -10,8 +10,11 @@
 #                          stopped and every area without REPS repetitions is recorded as not
 #                          run (scripts/budget-stop.py); exit code 5 says the cap was hit.
 #   AREA_MAX_S=<seconds>   wall-clock limit of one area repetition (default none): past it the
-#                          run records an error and that system's run exits (the only way to
-#                          stop a call hung inside an embedded database); the next system follows.
+#                          area is recorded as timed out; a container system goes on with its
+#                          next area on a new stack, and a second timeout (or any timeout of an
+#                          embedded system) stops it, its later areas recorded as not run.
+#   AREA_LIMITS=<file>     per-system, per-area limits (scripts/gcp-budget.py --area-limits);
+#                          AREA_MAX_S applies to an area the file does not list.
 #                          A stack that does not answer a no-op within 60 s (RBENCH_HANG_S) is
 #                          restarted on a new, empty stack before the repetition, always.
 #
@@ -39,6 +42,7 @@ set -a; . "$PROFILE"; set +a
 export RBENCH_HOST_PROFILE=$(basename "$PROFILE" .env)
 [ "${RESUME_REPS:-0}" = 1 ] && export RBENCH_RESUME_REPS=all
 [ -n "${AREA_MAX_S:-}" ] && export RBENCH_AREA_MAX_S=$AREA_MAX_S
+[ -n "${AREA_LIMITS:-}" ] && export RBENCH_AREA_LIMITS=$(realpath "$AREA_LIMITS")
 case $SCALE in
   dev) scale_args=(--scale dev) ;;
   full) scale_args=(--scale full --i-know) ;;

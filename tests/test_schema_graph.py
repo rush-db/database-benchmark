@@ -503,3 +503,94 @@ def test_ladybug_clean_describe_and_changes(lady):
     assert lady.add_required_field("Member", FieldDef("tier", "str", required=True, default="basic")) == Support.BUILTIN
     lady.insert_record("Member", {"id": 10**9, "name": "probe"})
     assert lady.read_record("Member", 5)["tier"] == "basic" and lady.read_record("Member", 10**9)["tier"] == "basic"
+
+
+# --- Deadline: a schema change cannot outlast the settle limit ------------------------
+
+def test_relate_backfill_stops_at_the_deadline():
+    # A loop whose batches never reach 0 (the 2026-12-06 hang may have been one)
+    # ends at the deadline instead of running on.
+    import time
+
+    def answer(q, p):
+        if "LIMIT 10000 SET" in q:
+            time.sleep(0.01)
+            return [{"c": 10000}]
+        return []
+
+    a = fake(RelateAdapter, answer)
+    a.deadline = time.monotonic() + 0.1
+    with pytest.raises(TimeoutError, match="backfill of Member not done within the settle limit"):
+        a._backfill("Member", "x.tier IS NULL", "x.tier = $d", {"d": "basic"})
+    assert 1 <= len(stmts(a, "LIMIT 10000 SET")) < 50
+
+
+class _Session:
+    """A Bolt session that records what the driver would send."""
+
+    def __init__(self, error=None, delay=0.0):
+        self.sent, self.error, self.delay = [], error, delay
+
+    def run(self, query, params):
+        import time
+
+        self.sent.append(query)
+        time.sleep(self.delay)
+        if self.error:
+            raise self.error
+
+        class R:
+            def data(self):
+                return [{"ok": 1}]
+
+        return R()
+
+
+def _bolt(cls, **session):
+    a = cls({})
+    a.session = _Session(**session)
+    return a
+
+
+@pytest.mark.parametrize("cls", [Neo4jAdapter, RelateAdapter])
+def test_bolt_statement_carries_the_time_left_as_its_transaction_timeout(cls):
+    import time
+
+    from neo4j import Query
+
+    a = _bolt(cls)
+    a._run("RETURN 1")
+    assert a.session.sent == ["RETURN 1"]  # no deadline: the server's default
+    a.deadline = time.monotonic() + 30
+    a._run("MATCH (n) SET n.x = 1")
+    q = a.session.sent[-1]
+    assert isinstance(q, Query) and q.text == "MATCH (n) SET n.x = 1" and 28 < q.timeout <= 30
+    a.deadline = time.monotonic() + 0.2
+    a._run("RETURN 2")
+    assert a.session.sent[-1].timeout == 1.0  # never 0, which the server reads as no timeout
+    a.deadline = time.monotonic() - 1
+    with pytest.raises(TimeoutError):
+        a._run("RETURN 3")
+    assert len(a.session.sent) == 3  # not sent past the deadline
+
+
+def test_bolt_error_at_the_deadline_is_a_timeout_and_before_it_is_not():
+    import time
+
+    a = _bolt(RelateAdapter, error=RuntimeError("Transaction timed out"), delay=0.15)
+    a.deadline = time.monotonic() + 0.1
+    with pytest.raises(TimeoutError, match="settle limit"):
+        a._run("MATCH (n) SET n.x = 1")
+    a = _bolt(RelateAdapter, error=RuntimeError("syntax error"))
+    a.deadline = time.monotonic() + 30
+    with pytest.raises(RuntimeError, match="syntax error"):
+        a._run("MATCH (n) SET n.x = 1")
+
+
+def test_memgraph_sends_no_transaction_timeout():
+    import time
+
+    a = _bolt(MemgraphAdapter)
+    a.deadline = time.monotonic() + 30
+    a._run("RETURN 1")
+    assert a.session.sent == ["RETURN 1"]

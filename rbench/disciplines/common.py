@@ -143,14 +143,15 @@ def wait_until(pred: Callable[[], bool], timeout: float | None = None, interval:
     it took (time until queryable)."""
     timeout = timeout or settle_s()
     t0 = time.perf_counter()
+    last = ""
     while True:
         try:
             if pred():
                 return time.perf_counter() - t0
         except NotSupported:
             raise
-        except Exception:  # noqa: BLE001 - not queryable yet
-            pass
+        except Exception as e:  # noqa: BLE001 - not queryable yet
+            last = f" (last error: {type(e).__name__}: {str(e)[:200]})"
         if time.perf_counter() - t0 > timeout:
-            raise TimeoutError(f"not queryable after {timeout}s")
+            raise TimeoutError(f"not queryable after {timeout}s{last}")
         time.sleep(interval)

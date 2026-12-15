@@ -100,11 +100,12 @@ def query_filter(f: Optional[Filter], types: dict[str, str]) -> str:
     raise ValueError(op)
 
 
-def text_query(q: str) -> str:
+def text_query(q: str, stopwords: frozenset[str] = frozenset()) -> str:
     """A natural-language query as a disjunction of its words. The query
     language intersects terms by default; BM25 ranking over any matching term
-    is what the text area measures (the other systems' match queries are OR)."""
-    words = _WORD.findall(q)
+    is what the text area measures (the other systems' match queries are OR).
+    Words in `stopwords` are left out (valkey-search rejects a stop word in an OR)."""
+    words = [w for w in _WORD.findall(q) if w.lower() not in stopwords]
     return "(" + " | ".join(words) + ")" if words else "*"
 
 
@@ -169,6 +170,7 @@ class RediSearchAdapter(Adapter):
     KNN_SORTBY = True  # SORTBY on the KNN distance alias (valkey-search: no; KNN replies come in distance order)
     AGG_LOAD = False  # FT.AGGREGATE needs every field it uses LOADed (valkey-search)
     AGG_GROUPBY_0 = True  # GROUPBY 0 for one group over everything (valkey-search: needs a property)
+    TEXT_STOPWORDS: frozenset[str] = frozenset()  # Redis drops stop words from a query itself
 
     def __init__(self, endpoint: dict[str, Any]):
         super().__init__(endpoint)
@@ -405,7 +407,7 @@ class RediSearchAdapter(Adapter):
         self._wait_indexed(spec.name)
 
     def text_search_scored(self, spec, query: str, k: int) -> list[tuple[int, float]]:
-        res = self._cmd("FT.SEARCH", spec.name, text_query(query), "SCORER", "BM25STD", "WITHSCORES", "NOCONTENT", "LIMIT", 0, int(k), "DIALECT", 2)
+        res = self._cmd("FT.SEARCH", spec.name, text_query(query, self.TEXT_STOPWORDS), "SCORER", "BM25STD", "WITHSCORES", "NOCONTENT", "LIMIT", 0, int(k), "DIALECT", 2)
         # WITHSCORES + NOCONTENT: total, then key, score per hit
         return [(_id(res[i]), float(_s(res[i + 1]))) for i in range(1, len(res) - 1, 2)]
 
@@ -427,7 +429,7 @@ class RediSearchAdapter(Adapter):
         prefetch = 4 * k  # each leg ranks 4x the page, as the harness's client-side fusion does
         args: list[Any] = [
             "FT.HYBRID", spec.name,
-            "SEARCH", text_query(query),
+            "SEARCH", text_query(query, self.TEXT_STOPWORDS),
             "VSIM", "@embedding", "$vec", "KNN", 2, "K", prefetch,
             "COMBINE", "RRF", 4, "CONSTANT", int(rrf_k), "WINDOW", prefetch,
         ]  # fmt: skip

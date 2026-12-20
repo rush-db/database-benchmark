@@ -25,6 +25,7 @@ md() { curl -fsS -H 'Metadata-Flavor: Google' "http://metadata.google.internal/c
 SYSTEM=$(md rbench-system); REPO=$(md rbench-repo); COMMIT=$(md rbench-commit)
 BUCKET=$(md rbench-bucket); RUN=$(md rbench-run)
 CAP_MAIN=$(md rbench-cap-main-s); CAP_TOTAL=$(md rbench-cap-total-s)
+AREA_LIMITS=$(md rbench-area-limits)  # area:seconds;... (gcp-budget.py --area-limits)
 export NOTIFY_WEBHOOK=$(md rbench-webhook) RBENCH_DATASET_MIRROR=$(md rbench-dataset-mirror)
 OUT=results/$RUN-$SYSTEM
 REC="${BUCKET%/}/$RUN"
@@ -167,6 +168,9 @@ touch "$DATA/rbench-datasets-ok"
 # before it creates the others.
 echo "$(date -u +%FT%T) running" | gcloud storage cp - "$REC/$SYSTEM.running" || true
 
+# Per-area limits: past one, the area is recorded as timed out and the system stops.
+tr ';' '\n' <<< "$AREA_LIMITS" | awk -F: -v s="$SYSTEM" 'NF == 2 {print s "\t" $1 "\t" $2}' > "$DATA/area-limits.tsv"
+export RBENCH_AREA_LIMITS=$DATA/area-limits.tsv
 # One system; the main phase capped (areas not run are recorded, dev-run.sh),
 # every phase together capped by `timeout` (a hard stop).
 SCALE=full PROFILE=profiles/gcp-n2-standard-16.env ONLY=$SYSTEM OUT=$OUT RESUME_REPS=1 \

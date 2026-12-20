@@ -33,6 +33,14 @@ class ValkeyAdapter(RediSearchAdapter):
     KNN_SORTBY = False
     AGG_LOAD = True
     AGG_GROUPBY_0 = False
+    # valkey-search 1.3.0 removes a stop word's term from the query ("If the word is a
+    # stop word, the term search operator is removed from the query expression",
+    # search-query.md) and then rejects the OR it leaves ("Missing OR term" /
+    # "Invalid Query Syntax"), so the query leaves them out. The default English list,
+    # found by querying each candidate against the pinned image (2026-12-06).
+    TEXT_STOPWORDS = frozenset(
+        "a an and are as at be but by for if in into is it no not of on or such that the their then there these they this to was will with".split()
+    )
 
     def connect(self) -> None:
         super().connect()

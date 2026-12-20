@@ -72,7 +72,7 @@ def shown(label: str) -> str:
 
 
 def ok(g) -> bool:
-    return bool(g) and not g["errors"] and not g["wrong"] and g["support"] not in ("not supported", "out of scope", "not run (budget)")
+    return bool(g) and not g["errors"] and not g["wrong"] and g["support"] not in ("not supported", "out of scope", "timed out") and not str(g["support"]).startswith("not run")
 
 
 def quantized(g) -> bool:

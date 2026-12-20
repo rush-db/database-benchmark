@@ -74,6 +74,31 @@ HOURS_PER_MONTH = 730
 
 REPS = 3
 
+# Area limits (scripts/gcp-budget.py --area-limits; the runner reads them from
+# RBENCH_AREA_LIMITS): one repetition of an area may take AREA_LIMIT_MULT times
+# its projected time plus AREA_LIMIT_PAD_S, at least AREA_LIMIT_MIN_S; past it
+# the area is recorded as timed out and the system is stopped, so a hang costs
+# minutes, not VM hours up to the cap. An area without a dev timing gets
+# DEFAULT_AREA_LIMIT_S.
+AREA_LIMIT_MULT = 3.0
+AREA_LIMIT_PAD_S = 600
+AREA_LIMIT_MIN_S = 600
+DEFAULT_AREA_LIMIT_S = 6 * 3600
+
+
+def area_limits(systems, dev: dict[str, dict[str, float]], scale: str) -> list[tuple[str, str, int, bool]]:
+    """(system, area, limit s, from a dev timing) for every area of every system at scale."""
+    out = []
+    for s in systems:
+        timed = dev.get(s.name, {})
+        for x in s.areas_at(scale):
+            if x in timed:
+                rep_s = timed[x] / REPS * (FACTORS[x] if scale == "full" else 1)
+                out.append((s.name, x, int(max(AREA_LIMIT_MIN_S, AREA_LIMIT_MULT * rep_s + AREA_LIMIT_PAD_S)), True))
+            else:
+                out.append((s.name, x, DEFAULT_AREA_LIMIT_S, False))
+    return out
+
 
 def dev_hours(dirs: list[str]) -> dict[str, dict[str, float]]:
     """system -> area -> dev seconds of REPS repetitions (the mean repetition
@@ -96,6 +121,8 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("dev_dirs", nargs="+")
     p.add_argument("--caps", default="", help="write system<TAB>main cap s<TAB>total cap s for gcp-launch.sh")
+    p.add_argument("--area-limits", default="", help="write system<TAB>area<TAB>limit s of one area repetition (RBENCH_AREA_LIMITS)")
+    p.add_argument("--limits-scale", default="full", choices=["full", "dev"], help="scale the area limits are for (default full)")
     p.add_argument("--vm-hour", type=float, default=VM_HOUR)
     p.add_argument("--spot-hour", type=float, default=SPOT_HOUR)
     p.add_argument("--preempt-per-day", type=float, default=PREEMPT_PER_DAY)
@@ -178,6 +205,13 @@ def main() -> int:
         with open(a.caps, "w") as fh:
             fh.write("\n".join(caps) + "\n")
         print(f"caps written to {a.caps}")
+    if a.area_limits:
+        lim = area_limits(systems, dev, a.limits_scale)
+        with open(a.area_limits, "w") as fh:
+            fh.write("".join(f"{n}\t{x}\t{sec}\n" for n, x, sec, _ in lim))
+        untimed = [f"{n}/{x}" for n, x, _, t in lim if not t]
+        print(f"area limits ({a.limits_scale} scale, {AREA_LIMIT_MULT:g}x projected repetition + {AREA_LIMIT_PAD_S} s, at least {AREA_LIMIT_MIN_S} s) "
+              f"written to {a.area_limits}" + (f"; {DEFAULT_AREA_LIMIT_S // 3600} h default for {len(untimed)} untimed: {' '.join(untimed)}" if untimed else ""))
     return 0 if expected <= a.budget else 3
 
 

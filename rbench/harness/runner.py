@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
@@ -34,9 +35,36 @@ DISCIPLINE_MODULES = {
 # on a new, empty stack, as after a dead one. Outside every measured series.
 HANG_S = float(os.environ.get("RBENCH_HANG_S", "60"))
 # Wall-clock limit of one area repetition (0: none). Past it the run records
-# an error and the process exits, the only way to stop a call hung inside an
-# embedded database; dev-run.sh then goes on with the next system.
+# the area as timed out, stops the system and exits, the only way to stop a call
+# hung inside an embedded database; dev-run.sh then goes on with the next system.
+# RBENCH_AREA_LIMITS names a file of per-system, per-area limits
+# (`system<TAB>area<TAB>seconds`, scripts/gcp-budget.py --area-limits);
+# RBENCH_AREA_MAX_S is the limit of an area the file does not list.
 AREA_MAX_S = float(os.environ.get("RBENCH_AREA_MAX_S", "0"))
+
+
+def area_limit(system: str, area: str) -> float:
+    path = os.environ.get("RBENCH_AREA_LIMITS")
+    if path:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                f = line.split()
+                if len(f) == 3 and f[0] == system and f[1] == area:
+                    return float(f[2])
+    return AREA_MAX_S
+
+
+def _evidence(system: "System") -> str:
+    """What the stack was doing when the limit fired: `docker stats` of its containers."""
+    if system.embedded:
+        return "embedded (in-process)"
+    try:
+        ids = container_ids(system)
+        r = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}}", *ids],
+                           capture_output=True, text=True, timeout=30)
+        return "; ".join(r.stdout.split("\n")).strip("; ") or r.stderr.strip()
+    except Exception as e:  # noqa: BLE001 - evidence is best effort
+        return f"no stats ({type(e).__name__}: {e})"
 
 
 def answers(adapter, timeout: Optional[float] = None) -> bool:
@@ -56,19 +84,58 @@ def answers(adapter, timeout: Optional[float] = None) -> bool:
     return done.wait(timeout or HANG_S)
 
 
-def _watchdog(system: "System", rec: Recorder, area: str, limit: float) -> threading.Timer:
-    def fire() -> None:
-        rec.error("*", TimeoutError(f"{area} ran past the area limit of {limit:.0f} s (RBENCH_AREA_MAX_S); the run was stopped"))
-        rec.write("*", "area_done", seconds=round(limit, 3), stopped_by_watchdog=True)
-        rec.close()
-        if not system.embedded:
-            down(system)
+# After an area times out on a container system, the stack is taken down so the
+# hung call fails; the runner waits up to TIMEOUT_GRACE_S for it to return, then
+# starts a new, empty stack for the next area. A second timeout, an embedded
+# system (a call hung in-process cannot be interrupted) or a call that does not
+# return stops the system: its later areas are recorded as not run.
+TIMEOUT_GRACE_S = float(os.environ.get("RBENCH_TIMEOUT_GRACE_S", "120"))
+
+
+class _Watchdog:
+    def __init__(self, system: "System", rec: Recorder, area: str, limit: float, later: list[str], final: bool):
+        self.system, self.rec, self.area, self.limit, self.later = system, rec, area, limit, later
+        self.final = final or system.embedded
+        self.fired = threading.Event()
+        self.returned = threading.Event()
+        self.lock = threading.Lock()  # an area that ends as the limit fires is either done or timed out, never both
+        self.timer = threading.Timer(limit, self._fire)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def _stop_system(self) -> None:
+        for a in self.later:
+            self.rec.write("*", "not_run", force=True, area=a, rep=0, cause="timed out", reason=f"not run: the system was stopped after {self.area} timed out")
+        self.rec.close()
+        if not self.system.embedded:
+            down(self.system)
         os._exit(5)
 
-    t = threading.Timer(limit, fire)
-    t.daemon = True
-    t.start()
-    return t
+    def _fire(self) -> None:
+        rec = self.rec
+        with self.lock:
+            if self.returned.is_set():
+                return
+            self.fired.set()
+            last = rec.last_series or "none"
+            rec.write("*", "timed_out", support="timed out", limit_s=round(self.limit, 3), last_series=last, evidence=_evidence(self.system))
+            rec.error("*", TimeoutError(f"{self.area} ran past the area limit of {self.limit:.0f} s (last series recorded: {last})"))
+            rec.write("*", "area_done", seconds=round(self.limit, 3), stopped_by_watchdog=True)
+            rec.frozen = True  # what the cut-off area still writes is not a result
+        if self.final:
+            self._stop_system()
+            return
+        # First timeout on a container system: take the stack down so the hung
+        # call fails, and give the run TIMEOUT_GRACE_S to come back.
+        down(self.system)
+        if not self.returned.wait(TIMEOUT_GRACE_S):
+            rec.write("*", "error", force=True, error=f"the hung call did not return within {TIMEOUT_GRACE_S:.0f} s of the stack going down")
+            self._stop_system()
+
+    def done(self) -> None:
+        with self.lock:
+            self.timer.cancel()
+            self.returned.set()
 
 
 @dataclass
@@ -119,9 +186,13 @@ def run_system(system: System, opts: RunOptions) -> list[str]:
         # empty stack (re-runs of systems that ran out of memory across areas).
         fresh_area = os.environ.get("RBENCH_FRESH_STACK") == "area"
         first = True
+        timeouts = 0
         for area in areas:
             mod = importlib.import_module(DISCIPLINE_MODULES[area])
+            timed_out = False
             for rep in range(1, opts.reps + 1):
+                if timed_out:
+                    break
                 if rep in opts.skip_reps.get(area, ()) and keep_reps:
                     continue
                 rec = Recorder(os.path.join(opts.out_dir, f"{system.name}.jsonl"), run_id, system.name, area, rep, opts.scale)
@@ -166,7 +237,9 @@ def run_system(system: System, opts: RunOptions) -> list[str]:
                 if not system.embedded:
                     ctx.restack = _restacker(system, ctx)
                 t0 = time.perf_counter()
-                watchdog = _watchdog(system, rec, area, AREA_MAX_S) if AREA_MAX_S > 0 else None
+                limit = area_limit(system.name, area)
+                later = areas[areas.index(area) + 1 :]
+                watchdog = _Watchdog(system, rec, area, limit, later, final=timeouts >= 1) if limit > 0 else None
                 try:
                     try:
                         client_floor(ctx)
@@ -176,18 +249,27 @@ def run_system(system: System, opts: RunOptions) -> list[str]:
                 except NotSupported as e:  # the whole area has no route on this system
                     rec.not_supported("*", str(e))
                 except Exception as e:  # noqa: BLE001 - a crashed area is recorded, the run continues
-                    rec.error("*", e)
+                    if not (watchdog and watchdog.fired.is_set()):  # after a timeout: the failure of the call the stop cut
+                        rec.error("*", e)
                 finally:
                     if watchdog:
-                        watchdog.cancel()
-                    rec.write("*", "area_done", seconds=round(time.perf_counter() - t0, 3))
-                    try:
-                        adapter.reset()
-                    except Exception:  # noqa: BLE001
-                        pass
+                        watchdog.done()
+                        timed_out = watchdog.fired.is_set()
+                    if not timed_out:  # after a timeout the watchdog wrote area_done and took the stack down
+                        rec.write("*", "area_done", seconds=round(time.perf_counter() - t0, 3))
+                        try:
+                            adapter.reset()
+                        except Exception:  # noqa: BLE001
+                            pass
                     adapter.close()
+                    if timed_out and later:
+                        timeouts += 1
+                        rec.write("*", "note", force=True, note="the system was restarted on a new, empty stack for its next area")
                     rec.close()
                 failures += rec.failures
+                if timed_out and later:
+                    down(system)
+                    up(system)
     finally:
         if not opts.keep_up:
             down(system)

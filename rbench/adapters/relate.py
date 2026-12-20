@@ -22,11 +22,33 @@ change a route are listed in systems/relate/TUNING.md:
 from __future__ import annotations
 
 import csv
+import re
 from typing import Any, Optional, Sequence
 
 from ._cypher import CypherAdapter, ident, where
 from .base import Filter, NotSupported, Support, TextCollectionSpec, VectorSeries, batched
 from .neo4j import Neo4jAdapter
+
+
+# A token of Relate's default analyzer: a run of alphanumeric characters or
+# "_" ("Latin text splits on any run of non-alphanumeric characters except
+# `_`", exec/fulltext/analyzer.rs, v1.5.0). Han and Hiragana are one token per
+# character there, which the server does itself for an unescaped word.
+_TOKEN = re.compile(r"\w+")
+
+
+def relate_terms(text: str) -> str:
+    """A natural-language query as the plain words of Relate's own tokens.
+
+    Lucene (Neo4j) reads an escaped word its analyzer splits, such as
+    ``Valve\\-Point``, as an OR of the tokens. Relate 1.5.0 refuses such a word
+    ("a literal term the analyzer reads as several is a phrase, which is not
+    supported"), so each word goes as its tokens, unescaped: juxtaposed terms
+    are OR there too, and no query syntax character is left to escape.
+    Upper-case AND/OR/NOT are operators in both parsers and are lowercased,
+    as lucene_escape does."""
+    words = _TOKEN.findall(text)
+    return " ".join(w.lower() if w in ("AND", "OR", "NOT") else w for w in words)
 
 
 class RelateAdapter(Neo4jAdapter):
@@ -53,6 +75,9 @@ class RelateAdapter(Neo4jAdapter):
     CSV_BATCH = 5000
 
     DEFAULT_URI = "bolt://127.0.0.1:17689"
+    # Bolt tx_timeout in RUN/BEGIN sets a request's own budget (CHANGELOG
+    # 1.4.0); the server runs with --query-timeout-secs 0 and no ceiling.
+    TX_TIMEOUT = True
     noop_route = "RETURN 1 (neo4j driver, Bolt, auto-commit)"
 
     def server_version(self) -> str:
@@ -133,6 +158,9 @@ class RelateAdapter(Neo4jAdapter):
         if spec.analyzer not in self.ANALYZERS:
             raise NotSupported(f"{spec.analyzer} analyzer")
         self._run(f"CREATE FULLTEXT INDEX {ident(spec.name + '_text')} IF NOT EXISTS FOR (n:{ident(spec.name)}) ON EACH [n.title, n.body]")
+
+    def _fulltext_query(self, query: str) -> str:
+        return relate_terms(query)
 
     # write path -----------------------------------------------------------------
     def ingest_csv(self, table: str, path: str, columns: dict[str, str]) -> int:

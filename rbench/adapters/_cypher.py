@@ -385,6 +385,7 @@ class CypherAdapter(Adapter):
         v = self.V
         q = f"MATCH ({v}:{ident(entity)}) WHERE {pred} WITH {v} LIMIT {int(self.BACKFILL_BATCH)} SET {assign} RETURN count(*) AS c"
         while True:
+            self.check_deadline(f"backfill of {entity}")
             rows = self._run(q, params or {})
             if not rows or not int(rows[0]["c"]):
                 return Support.EMULATED
@@ -569,6 +570,10 @@ class BoltCypherAdapter(CypherAdapter):
 
     DEFAULT_URI = "bolt://127.0.0.1:7687"
     DEFAULT_USER = "neo4j"
+    #: the server honours a per-transaction timeout sent by the client (Bolt
+    #: ``tx_timeout``). The driver has no read timeout of its own, so while a
+    #: schema change runs under a deadline, this is what bounds one statement.
+    TX_TIMEOUT = False
 
     def __init__(self, endpoint: dict[str, Any]):
         super().__init__(endpoint)
@@ -595,7 +600,19 @@ class BoltCypherAdapter(CypherAdapter):
 
     def _run(self, query: str, params: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
         assert self.session is not None
-        return self.session.run(query, params or {}).data()
+        if self.deadline is None or not self.TX_TIMEOUT:
+            return self.session.run(query, params or {}).data()
+        from neo4j import Query
+
+        self.check_deadline("a statement")
+        # A 0 s timeout means none to the server: at least 1 s.
+        timeout = max(1.0, self.deadline - time.monotonic())
+        try:
+            return self.session.run(Query(query, timeout=timeout), params or {}).data()
+        except Exception as e:  # noqa: BLE001 - the server ended it at the deadline, or a real error
+            if time.monotonic() >= self.deadline:
+                raise TimeoutError(f"a statement not done within the settle limit ({settle_s():.0f} s): {e}") from e
+            raise
 
 
 def dumps(rows: Any) -> str:

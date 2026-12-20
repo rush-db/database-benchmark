@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from typing import Any, Optional
 
@@ -23,11 +24,21 @@ class Recorder:
         self._fh = open(path, "a", encoding="utf-8")
         self.base = {"run": run_id, "system": system, "area": area, "rep": rep, "scale": scale}
         self.failures: list[str] = []
+        self.last_series: Optional[str] = None
+        self._lock = threading.Lock()  # the area watchdog writes from its own thread
+        self.frozen = False  # set when the area timed out: later writes of the cut-off area are dropped
 
-    def write(self, series: str, kind: str, **fields: Any) -> None:
+    def write(self, series: str, kind: str, *, force: bool = False, **fields: Any) -> None:
+        if self.frozen and not force:
+            return
+        if series != "*":
+            self.last_series = series
         line = {**self.base, "series": series, "kind": kind, "ts": time.time(), **fields}
-        self._fh.write(json.dumps(line, default=_default) + "\n")
-        self._fh.flush()
+        with self._lock:
+            if self._fh.closed:
+                return
+            self._fh.write(json.dumps(line, default=_default) + "\n")
+            self._fh.flush()
 
     def measure(self, series: str, metrics: dict[str, Any], support: str = "built-in", **extra: Any) -> None:
         self.write(series, "measure", support=support, metrics=metrics, **extra)
@@ -85,9 +96,14 @@ def summarize(lines: list[dict[str, Any]]) -> dict[str, Any]:
             g["support"] = "out of scope"
             g["reason"] = l.get("reason")
         elif l["kind"] == "not_run":
-            # Stopped by the run's budget cap (METHOD §8a): no place, never slow.
-            g["support"] = "not run (budget)"
+            # Stopped by the run's budget cap (METHOD §8a) or after an area of the
+            # system timed out: no place, never slow.
+            g["support"] = f"not run ({l.get('cause', 'budget')})"
             g["reason"] = l.get("reason")
+        elif l["kind"] == "timed_out":
+            # Past its area limit: no place, never fast or missing.
+            g["support"] = "timed out"
+            g["reason"] = f"past the {l.get('limit_s', 0):.0f} s area limit; last series recorded: {l.get('last_series')}; {l.get('evidence', '')}"
         elif l["kind"] == "check":
             g["checks"].append(bool(l.get("ok")))
         elif l["kind"] == "error":

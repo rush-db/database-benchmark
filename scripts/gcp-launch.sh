@@ -68,6 +68,7 @@ else
   gc() { gcloud "$@"; }
 fi
 CAPS=$(mktemp)
+LIMITS=$(mktemp)  # system<TAB>area<TAB>limit s of one area repetition (the runner's RBENCH_AREA_LIMITS)
 BUDGET_OUT=$(mktemp)
 
 # Checks that need no GCP. The VMs clone REPO and check out COMMIT, so COMMIT
@@ -94,7 +95,7 @@ prov=on-demand; [ "$SPOT" = all ] && prov=spot
 rc=0
 # shellcheck disable=SC2086
 .venv/bin/python scripts/gcp-budget.py $DEV_RESULTS ${ONLY:+--only "$ONLY"} ${TIMING_FROM:+--timing-from "$TIMING_FROM"} \
-  --budget "$BUDGET" --provisioning "$prov" --disk "$disk" --caps "$CAPS" > "$BUDGET_OUT" || rc=$?
+  --budget "$BUDGET" --provisioning "$prov" --disk "$disk" --caps "$CAPS" --area-limits "$LIMITS" > "$BUDGET_OUT" || rc=$?
 cat "$BUDGET_OUT"
 [ $rc = 0 ] || { echo "over the budget (\$$BUDGET): nothing created" >&2; exit 3; }
 [ -s "$CAPS" ] || { echo "no systems to run" >&2; exit 2; }
@@ -167,7 +168,8 @@ while IFS=$'\t' read -r system cap_main cap_total proj_h <&3; do
   else
     sched=(--provisioning-model STANDARD --max-run-duration "$((cap_total + 3600))s" --instance-termination-action DELETE)
   fi
-  meta="rbench-system=$system,rbench-repo=$REPO,rbench-commit=$COMMIT,rbench-bucket=$BUCKET,rbench-run=$RUN,rbench-cap-main-s=$cap_main,rbench-cap-total-s=$cap_total,rbench-spot=$spot,rbench-webhook=${NOTIFY_WEBHOOK:-},rbench-dataset-mirror=${DATASET_MIRROR:-}"
+  limits=$(awk -v s="$system" '$1 == s {printf "%s%s:%s", sep, $2, $3; sep=";"}' "$LIMITS")
+  meta="rbench-system=$system,rbench-area-limits=$limits,rbench-repo=$REPO,rbench-commit=$COMMIT,rbench-bucket=$BUCKET,rbench-run=$RUN,rbench-cap-main-s=$cap_main,rbench-cap-total-s=$cap_total,rbench-spot=$spot,rbench-webhook=${NOTIFY_WEBHOOK:-},rbench-dataset-mirror=${DATASET_MIRROR:-}"
   if [ "$DRY_RUN" = 1 ]; then
     echo
     echo "== $name ($( [ $spot = 1 ] && echo spot || echo on-demand ); projected ${proj_h:-?} h, caps main $((cap_main / 3600)) h / total $((cap_total / 3600)) h)"

@@ -297,7 +297,9 @@ def _change(ctx: Ctx, series: str, op: Callable[[Adapter], Support], check: Call
     # The settle limit covers a schema change (METHOD.md §1). Changes the
     # harness drives from the client stop at it (Adapter.check_deadline); a
     # single server-side statement is bounded by the client's transport
-    # timeout, which is the same limit. Past it, the series is an error.
+    # timeout, which is the same limit, or, over Bolt, by the transaction
+    # timeout the adapter sends while the deadline is set
+    # (BoltCypherAdapter.TX_TIMEOUT). Past it, the series is an error.
     a.deadline = time.monotonic() + limit
     resent = getattr(a, "conflict_retries", None)
     try:

@@ -4,7 +4,7 @@
 # TUNING.md.
 services:
   rushdb:
-    image: rushdb/rushdb:3.0.19@sha256:c902478e3db53f9fd5c117249ebe266dc3dcc11f6f36feea2df00e7fe37840e1
+    image: rushdb/rushdb:3.0.21@sha256:436834d7325929dd5dda1bf4b4b43c31fa1c48e84db8828eab7f056a3a792e80
     environment:
       RUSHDB_TOKEN: rbench-token-0123456789abcdef0123456789abcdef
       RUSHDB_THREADS: ${DB_CPUS:-8}

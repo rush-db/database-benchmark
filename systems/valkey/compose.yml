@@ -23,6 +23,10 @@ services:
       - "${DB_CPUS:-8}"
       - --search.writer-threads
       - "${DB_CPUS:-8}"
+      # A non-vector query keeps at most 100000 matches by default and drops
+      # the rest silently; aggregations read up to 10M rows (TUNING.md).
+      - --search.max-nonvector-search-results-fetched
+      - "20000000"
     volumes:
       - data:/data
       - ${RBENCH_DATA:-../../datasets/cache}:/bench-data:ro
